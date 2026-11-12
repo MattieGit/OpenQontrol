@@ -97,3 +97,16 @@ floor vents, air leaves through a front slot. It slides in from the wall side be
 (front edge in a groove, far end on a rail, plug end free); the cable runs up a wall-side groove to the collar.
 The Adafruit SHT45 breakout (25.4 × 17.8 mm) does not fit the ledge. The tabs sit between the cardinal points, so the USB-C plug clears them in any of the
 four display rotations (0, 90, 180, 270°). The box screws (60 mm spacing) clear the Ø55 collar.
+
+## Licence
+
+| What | Licence |
+|---|---|
+| Hardware: everything in `hardware/` (KiCad boards, netlist/placement/routing scripts, footprints, fab outputs, enclosure/adapter ring, renders) and the hardware documentation in `docs/` | [CERN-OHL-S-2.0](LICENSES/CERN-OHL-S-2.0.txt) (strongly reciprocal) |
+| Software: `firmware/` (ESPHome configuration) and `tools/` | [MIT](LICENSES/MIT.txt) |
+
+Under CERN-OHL-S, if you make and distribute boards or products based on this design, you have to share your
+modified design files under the same licence and point to where they can be found (the "Source Location").
+
+The display init sequence in `firmware/packages/board_matouch_rotary_21.yaml` is derived from the
+`st7701_type5` init in [Arduino_GFX](https://github.com/moononournation/Arduino_GFX); see that project for its licence.
