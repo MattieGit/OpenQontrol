@@ -1,6 +1,6 @@
-# MaTouch Qube thermostat
+# OpenQontrol
 
-A Nest-style room thermostat for the HR-Energy Qube heat pump, as a DIY replacement for the LinQ wall unit:
+An open, Nest-style room thermostat for the HR-Energy Qube heat pump, as a DIY replacement for the LinQ wall unit:
 a Makerfabs MaTouch ESP32-S3 Rotary 2.1" running ESPHome, an SHT45 room sensor (optional STCC4 CO2),
 and an RS485 link to the Qube on the existing LinQ wall cable.
 
