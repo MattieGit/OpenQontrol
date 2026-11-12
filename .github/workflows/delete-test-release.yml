@@ -1,0 +1,23 @@
+# Deleting a test tag (one containing "-test", e.g. v0.0-test) also deletes its release, draft or not.
+# Real version tags are never touched.
+name: Delete test release
+
+on: delete
+
+permissions:
+  contents: write
+
+jobs:
+  cleanup:
+    if: github.event.ref_type == 'tag' && contains(github.event.ref, '-test')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Delete releases for the deleted tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.ref }}
+        run: |
+          set -euo pipefail
+          ids=$(gh api "repos/$GITHUB_REPOSITORY/releases" --paginate --jq ".[] | select(.tag_name == \"$TAG\") | .id")
+          [ -n "$ids" ] || { echo "no release for $TAG"; exit 0; }
+          for id in $ids; do gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/$id"; echo "deleted release $id"; done

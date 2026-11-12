@@ -1,0 +1,38 @@
+# Push a version tag (v0.3, v1.0, ...) -> a DRAFT release with the order and print files attached.
+# Check the draft on GitHub and click "Publish". Tags with a "-" (v0.4-rc1, v0.0-test) become pre-releases.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Collect release assets
+        run: |
+          set -euo pipefail
+          T="${GITHUB_REF_NAME}"
+          mkdir -p dist
+          # PCB order files: hardware/fab/<board>[/<variant>]/<name>-{gerbers.zip,bom.csv,centroid.csv}
+          find hardware/fab -type f \( -name '*-gerbers.zip' -o -name '*-bom.csv' -o -name '*-centroid.csv' \) -print0 |
+            while IFS= read -r -d '' f; do cp "$f" "dist/OpenQontrol-$T-$(basename "$f")"; done
+          # 3D-print files
+          for f in hardware/enclosure/*.stl hardware/enclosure/*.3mf; do
+            [ -e "$f" ] && cp "$f" "dist/OpenQontrol-$T-$(basename "$f")"
+          done
+          ls -l dist
+          [ -n "$(ls dist)" ] || { echo "no assets found"; exit 1; }
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          draft: true
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          generate_release_notes: true
+          files: dist/*

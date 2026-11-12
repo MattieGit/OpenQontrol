@@ -110,3 +110,10 @@ modified design files under the same licence and point to where they can be foun
 
 The display init sequence in `firmware/packages/board_matouch_rotary_21.yaml` is derived from the
 `st7701_type5` init in [Arduino_GFX](https://github.com/moononournation/Arduino_GFX); see that project for its licence.
+
+## Releases
+
+Each version is a GitHub release with the files you need to order and print: per board the Gerber zip,
+BOM and centroid (pick-and-place) file in PCBWay/JLCPCB format, and the adapter ring as STL and 3MF.
+Releases are built by `.github/workflows/release.yml` when a version tag (`v0.3`, ...) is pushed, as a
+**draft** that is checked and then published by hand.
