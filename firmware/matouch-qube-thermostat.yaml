@@ -1,0 +1,44 @@
+# MaTouch Qube thermostat: example device config.
+# Copy this file into your ESPHome config folder, together with packages/
+# (or use the remote form below), and adjust the substitutions.
+#
+# secrets.yaml needs: wifi_ssid, wifi_password, wifi_ap_password,
+# api_encryption_key, ota_password.
+
+substitutions:
+  name: thermostat-knob
+  friendly_name: Thermostaat knop
+  # Home Assistant entities the display shows and the knob controls
+  climate_entity: climate.qube_thermostat
+  outside_temp_entity: sensor.qube_temp_outside
+  supply_temp_entity: sensor.qube_temp_supply
+  hp_status_entity: sensor.qube_status_heatpump
+  # Calibration and radio
+  temp_offset: "0.0"
+  wifi_output_power: 8.5dB
+  # Prototype MAX13487E module wired straight instead of crossed: "true"
+  rs485_rx_inverted: "false"
+
+packages:
+  board: !include packages/board_matouch_rotary_21.yaml
+  sensor: !include packages/sensor_sht45.yaml
+  ha: !include packages/ha_thermostat.yaml
+  ui: !include packages/ui_nest.yaml
+  bus: !include packages/rs485_monitor.yaml
+  # Only with the backpack PCB (TCA9554 expander + THVD1406):
+  # backpack: !include packages/backpack_v1.yaml
+  # Only with the STCC4 fitted on the satellite (needs ESPHome >= 2026.10):
+  # co2: !include packages/sensor_stcc4.yaml
+
+# Remote form, once the project is on GitHub (replace OWNER/REPO):
+# packages:
+#   qube_thermostat:
+#     url: https://github.com/OWNER/REPO
+#     ref: main
+#     refresh: 1d
+#     files:
+#       - firmware/packages/board_matouch_rotary_21.yaml
+#       - firmware/packages/sensor_sht45.yaml
+#       - firmware/packages/ha_thermostat.yaml
+#       - firmware/packages/ui_nest.yaml
+#       - firmware/packages/rs485_monitor.yaml

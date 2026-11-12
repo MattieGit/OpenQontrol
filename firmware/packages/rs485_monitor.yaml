@@ -1,0 +1,47 @@
+# RS485 bus monitor (listen only) on the MaTouch UART port J2: RX = GPIO44.
+# Qube <-> LinQ bus: 38400 8N1 Modbus RTU, LinQ = master, Qube = slave 1.
+# Every frame is logged as hex. "RS485 last traffic" tells whether another
+# master (a LinQ) is active; the backpack package uses it to block TX.
+#
+# Prototype with a 5 V MAX13487E module: RO -> 10k/15k divider -> GPIO44, DI and
+# EN tied to 5 V, onboard 120 R removed. If you see only 7F/7E bytes, swap A/B
+# on the module (or set rs485_rx_inverted: "true").
+
+substitutions:
+  rs485_rx_inverted: "false"
+
+uart:
+  id: linq_bus
+  rx_pin:
+    number: GPIO44
+    inverted: ${rs485_rx_inverted}
+    mode:
+      input: true
+      pullup: true   # backpack: the THVD1406 R output is high-Z while transmitting
+  baud_rate: 38400
+  parity: NONE
+  rx_buffer_size: 1024
+  debug:
+    direction: RX
+    dummy_receiver: true
+    after:
+      timeout: 2ms
+    sequence:
+      - lambda: |-
+          UARTDebug::log_hex(direction, bytes, ' ');
+          // Any frame addressed to slave 1 counts as bus traffic.
+          if (bytes.size() >= 4 && bytes[0] == 0x01) id(bus_last_traffic) = millis();
+
+globals:
+  - id: bus_last_traffic
+    type: uint32_t
+    initial_value: "0"
+
+binary_sensor:
+  - platform: template
+    name: "RS485 bus traffic"
+    id: bus_traffic
+    entity_category: diagnostic
+    device_class: connectivity
+    lambda: |-
+      return id(bus_last_traffic) != 0 && millis() - id(bus_last_traffic) < 10000;

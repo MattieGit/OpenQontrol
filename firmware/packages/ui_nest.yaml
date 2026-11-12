@@ -1,0 +1,318 @@
+# Nest-style UI: home (setpoint ring), menu, info page.
+# Knob: the first turn/press only wakes the screen; turning then changes a
+# pending setpoint that a PRESS confirms (no press within 10 s = cancelled,
+# so a bump never changes the heating). Press without a pending change = menu.
+# Touch: wake / flip between home and info; taps never change the setpoint.
+# Needs: board_matouch_rotary_21, sensor_sht45, ha_thermostat.
+
+display:
+  - id: !extend round_display
+    lambda: |-
+      const int cx = 240, cy = 240;
+      const uint32_t now = millis();
+      char buf[40];
+      auto fmt1 = [](float v, char *out, size_t n) {
+        snprintf(out, n, "%.1f", v);
+        for (char *p = out; *p; p++) if (*p == '.') *p = ',';
+      };
+      const bool online = api::global_api_server != nullptr && api::global_api_server->is_connected();
+      const bool off = id(ha_mode).has_state() && id(ha_mode).state == "off";
+      const bool heating = !off && id(ha_action).has_state() && id(ha_action).state == "heating";
+      const float room = id(room_temp).has_state() ? id(room_temp).state : NAN;
+      float target = id(ha_target).has_state() ? id(ha_target).state : NAN;
+      // Show the knob value while it is pending, and right after sending it
+      // until HA reports it back.
+      if (id(pending) || (now < id(sent_until) && fabsf(target - id(pending_target)) > 0.01f))
+        target = id(pending_target);
+      const int page = id(ui_page);
+      const Color white(255, 255, 255);
+      const Color bg = (page == 0 && heating) ? Color(226, 88, 20) : Color(0, 0, 0);
+      const Color dim = (page == 0 && heating) ? Color(250, 170, 125) : Color(80, 80, 80);
+      const Color soft = (page == 0 && heating) ? Color(255, 222, 200) : Color(150, 150, 150);
+      it.fill(bg);
+
+      if (page == 0) {
+        // Ring of ticks: 15-25 °C over 300° (gap at the bottom), 0.1 K per tick.
+        auto ang = [](float t) {
+          t = std::max(15.0f, std::min(25.0f, t));
+          return (t - 20.0f) * 30.0f * (float) M_PI / 180.0f;
+        };
+        auto tick = [&](float a, float r1, float r2, Color c, int w) {
+          const float s = sinf(a), co = cosf(a);
+          for (int k = -(w / 2); k <= w / 2; k++) {
+            const float ox = co * k * 0.9f, oy = s * k * 0.9f;
+            it.line(cx + r1 * s + ox, cy - r1 * co + oy, cx + r2 * s + ox, cy - r2 * co + oy, c);
+          }
+        };
+        const bool have_t = !std::isnan(target) && !off;
+        const bool have_r = !std::isnan(room);
+        const float lo = (have_t && have_r) ? std::min(room, target) : 99.0f;
+        const float hi = (have_t && have_r) ? std::max(room, target) : -99.0f;
+        for (int i = 0; i <= 100; i++) {
+          const float t = 15.0f + i * 0.1f;
+          const bool act = t >= lo - 0.001f && t <= hi + 0.001f;
+          tick(ang(t), 212, 234, act ? white : dim, act ? 3 : 2);
+        }
+        if (have_r) {
+          const float a = ang(room);
+          tick(a, 204, 236, white, 3);
+          const float side = (have_t && room < target) ? -0.17f : 0.17f;
+          fmt1(room, buf, sizeof(buf));
+          it.print(cx + 178 * sinf(a + side), cy - 178 * cosf(a + side), id(font_ring), white,
+                   TextAlign::CENTER, buf);
+        }
+        if (have_t) tick(ang(target), 192, 238, white, 5);
+
+        const char *top = off ? "UIT" : id(pending) ? "NIEUW DOEL" : heating ? "VERWARMEN" : "DOEL";
+        it.print(cx, 145, id(font_label), soft, TextAlign::CENTER, top);
+        if (off) {
+          it.print(cx, cy + 5, id(font_mid), white, TextAlign::CENTER, "UIT");
+        } else if (std::isnan(target)) {
+          it.print(cx, cy + 5, id(font_mid), white, TextAlign::CENTER, "--");
+        } else {
+          const int whole = (int) floorf(target + 0.01f);
+          const bool half = (target - whole) > 0.25f;
+          snprintf(buf, sizeof(buf), "%d", whole);
+          const int shift = half ? 16 : 0;
+          int x1, y1, w, h;
+          it.get_text_bounds(cx - shift, cy + 5, buf, id(font_big), TextAlign::CENTER, &x1, &y1, &w, &h);
+          it.print(cx - shift, cy + 5, id(font_big), white, TextAlign::CENTER, buf);
+          if (half) it.print(x1 + w + 4, y1 + 24, id(font_sup), white, TextAlign::TOP_LEFT, "5");
+        }
+
+        const char *bottom = nullptr;
+        if (!online) bottom = "Geen verbinding";
+        else if (id(pending)) bottom = "Druk om te bevestigen";
+        else if (now < id(sent_until)) bottom = "Ingesteld";
+        if (bottom != nullptr) {
+          it.print(cx, 338, id(font_label), soft, TextAlign::CENTER, bottom);
+        } else if (id(outside_temp).has_state()) {
+          char t[12];
+          fmt1(id(outside_temp).state, t, sizeof(t));
+          snprintf(buf, sizeof(buf), "Buiten %s°", t);
+          it.print(cx, 338, id(font_label), soft, TextAlign::CENTER, buf);
+        }
+      } else if (page == 1) {
+        it.print(cx, 112, id(font_label), Color(150, 150, 150), TextAlign::CENTER, "MENU");
+        const char *items[3] = {off ? "Verwarming: uit" : "Verwarming: aan", "Info", "Terug"};
+        for (int i = 0; i < 3; i++) {
+          const int y = 190 + i * 70;
+          const bool sel = id(menu_sel) == i;
+          if (sel) {
+            const Color pill(55, 55, 55);
+            it.filled_rectangle(cx - 130, y - 28, 260, 56, pill);
+            it.filled_circle(cx - 130, y, 28, pill);
+            it.filled_circle(cx + 130, y, 28, pill);
+          }
+          it.print(cx, y, id(font_menu), sel ? white : Color(140, 140, 140), TextAlign::CENTER, items[i]);
+        }
+        it.print(cx, 400, id(font_label), Color(110, 110, 110), TextAlign::CENTER, "Draai en druk");
+      } else {
+        it.print(cx, 100, id(font_label), Color(150, 150, 150), TextAlign::CENTER, "INFO");
+        auto status_nl = [](const std::string &s) -> const char * {
+          if (s == "standby") return "stand-by";
+          if (s == "heating") return "verwarmen";
+          if (s == "heating_dhw") return "warm water";
+          if (s == "cooling") return "koelen";
+          if (s == "compressor_startup") return "opstarten";
+          if (s == "compressor_shutdown") return "afschakelen";
+          if (s == "alarm") return "storing";
+          return s.c_str();
+        };
+        char t[12];
+        int y = 165;
+        if (!std::isnan(room)) {
+          fmt1(room, t, sizeof(t));
+          if (id(room_humidity).has_state()) snprintf(buf, sizeof(buf), "Binnen %s° · %.0f%%", t, id(room_humidity).state);
+          else snprintf(buf, sizeof(buf), "Binnen %s°", t);
+          it.print(cx, y, id(font_info), white, TextAlign::CENTER, buf);
+        }
+        y += 50;
+        if (id(outside_temp).has_state()) {
+          fmt1(id(outside_temp).state, t, sizeof(t));
+          snprintf(buf, sizeof(buf), "Buiten %s°", t);
+          it.print(cx, y, id(font_info), white, TextAlign::CENTER, buf);
+        }
+        y += 50;
+        if (id(hp_status).has_state()) {
+          snprintf(buf, sizeof(buf), "Warmtepomp: %s", status_nl(id(hp_status).state));
+          it.print(cx, y, id(font_info), white, TextAlign::CENTER, buf);
+        }
+        y += 50;
+        if (id(supply_temp).has_state()) {
+          fmt1(id(supply_temp).state, t, sizeof(t));
+          snprintf(buf, sizeof(buf), "Aanvoer %s°", t);
+          it.print(cx, y, id(font_info), white, TextAlign::CENTER, buf);
+        }
+        y += 50;
+        snprintf(buf, sizeof(buf), "%s", online ? "Home Assistant: verbonden" : "Home Assistant: geen verbinding");
+        it.print(cx, y, id(font_label), Color(150, 150, 150), TextAlign::CENTER, buf);
+      }
+
+touchscreen:
+  - id: !extend touch
+    on_touch:
+      - lambda: |-
+          const bool was_dimmed = id(dimmed);
+          id(wake).execute();
+          if (was_dimmed) return;
+          if (id(ui_page) == 0) id(ui_page) = 2;
+          else if (id(ui_page) == 2) id(ui_page) = 0;
+          id(round_display).update();
+
+font:
+  - file: "gfonts://Roboto@300"
+    id: font_big
+    size: 150
+    bpp: 4
+    glyphs: "0123456789-"
+  - file: "gfonts://Roboto@300"
+    id: font_sup
+    size: 56
+    bpp: 4
+    glyphs: "5"
+  - file: "gfonts://Roboto@300"
+    id: font_mid
+    size: 96
+    bpp: 4
+    glyphs: "UIT-"
+  - file: "gfonts://Roboto@400"
+    id: font_ring
+    size: 30
+    bpp: 4
+    glyphs: "0123456789,-°"
+  - file: "gfonts://Roboto@500"
+    id: font_label
+    size: 24
+    bpp: 4
+    glyphs: " ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789,.:%°-·"
+  - file: "gfonts://Roboto@400"
+    id: font_info
+    size: 30
+    bpp: 4
+    glyphs: " ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789,.:%°-·"
+  - file: "gfonts://Roboto@400"
+    id: font_menu
+    size: 34
+    bpp: 4
+    glyphs: " ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz:"
+
+# UI state. Knob: the first turn only wakes the screen; then turning changes a
+# pending setpoint that a press confirms (no press within 10 s = cancelled, so
+# a bump never changes the heating). Press without a pending change = menu.
+globals:
+  - id: ui_page          # 0 home, 1 menu, 2 info
+    type: int
+    initial_value: "0"
+  - id: menu_sel
+    type: int
+    initial_value: "0"
+  - id: pending
+    type: bool
+    initial_value: "false"
+  - id: pending_target
+    type: float
+    initial_value: "20.5"
+  - id: last_input
+    type: uint32_t
+    initial_value: "0"
+  - id: sent_until
+    type: uint32_t
+    initial_value: "0"
+  - id: dimmed
+    type: bool
+    initial_value: "false"
+
+script:
+  - id: wake
+    then:
+      - lambda: |-
+          id(last_input) = millis();
+          if (id(dimmed)) {
+            id(dimmed) = false;
+            auto call = id(backlight).turn_on();
+            call.set_brightness(1.0f);
+            call.set_transition_length(200);
+            call.perform();
+          }
+  - id: knob_step
+    parameters:
+      dir: int
+    then:
+      - lambda: |-
+          const bool was_dimmed = id(dimmed);
+          id(wake).execute();
+          if (was_dimmed) return;
+          if (id(ui_page) == 0) {
+            if (id(ha_mode).has_state() && id(ha_mode).state == "off") return;
+            const float base = id(pending) ? id(pending_target)
+                             : (id(ha_target).has_state() ? id(ha_target).state : NAN);
+            if (std::isnan(base)) return;
+            id(pending_target) = std::max(15.0f, std::min(25.0f, base + dir * 0.5f));
+            id(pending) = true;
+          } else if (id(ui_page) == 1) {
+            id(menu_sel) = (id(menu_sel) + dir + 3) % 3;
+          }
+          id(round_display).update();
+  - id: knob_press
+    then:
+      - lambda: |-
+          const bool was_dimmed = id(dimmed);
+          id(wake).execute();
+          if (was_dimmed) return;
+          switch (id(ui_page)) {
+            case 0:
+              if (id(pending)) {
+                id(pending) = false;
+                id(sent_until) = millis() + 5000;
+                id(apply_target).execute();
+              } else {
+                id(ui_page) = 1;
+                id(menu_sel) = 0;
+              }
+              break;
+            case 1:
+              if (id(menu_sel) == 0) {
+                id(set_heating).execute(id(ha_mode).state == "off");
+              } else if (id(menu_sel) == 1) {
+                id(ui_page) = 2;
+              } else {
+                id(ui_page) = 0;
+              }
+              break;
+            default:
+              id(ui_page) = 1;
+              break;
+          }
+          id(round_display).update();
+
+interval:
+  - interval: 1s
+    then:
+      - lambda: |-
+          const uint32_t idle = millis() - id(last_input);
+          if (id(pending) && idle > 10000) id(pending) = false;
+          if (id(ui_page) != 0 && idle > 20000) id(ui_page) = 0;
+          if (!id(dimmed) && idle > 30000) {
+            id(dimmed) = true;
+            auto call = id(backlight).turn_on();
+            call.set_brightness(0.12f);
+            call.set_transition_length(1500);
+            call.perform();
+          }
+
+sensor:
+  - id: !extend knob
+    on_clockwise:
+      - script.execute:
+          id: knob_step
+          dir: 1
+    on_anticlockwise:
+      - script.execute:
+          id: knob_step
+          dir: -1
+
+binary_sensor:
+  - id: !extend button
+    on_press:
+      - script.execute: knob_press

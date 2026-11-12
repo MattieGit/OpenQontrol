@@ -1,0 +1,24 @@
+Item #,Designator,Qty,Manufacturer,Mfg Part #,Description / Value,Package / Footprint,Type
+1,J1,1,Phoenix Contact,1770908,"PTSM 0,5/ 4-2,5-H THR R32: push-in terminal 4p 2.5 mm, horizontal, reflow (THR)","TerminalBlock_Phoenix_PTSM-0,5-4-2.5-H-THR_1x04_P2.50mm_Horizontal",THT
+2,F1,1,Bourns,MF-NSMF075-2,"PTC resettable fuse 0.75 A hold, 6 V max, 1206 (bus measures 5.5 V)",Fuse_1206_3216Metric,SMD
+3,Q1,1,Alpha & Omega,AO3401A,"P-MOSFET -30 V, reverse polarity protection",SOT-23,SMD
+4,"R1,R5,R6,R7",4,,,"resistor 10k 1% 0603, any equivalent",R_0603_1608Metric,SMD
+5,D1,1,Littelfuse,SMBJ6.0A,"TVS 6.0 V stand-off, unidirectional",D_SMB,SMD
+6,C1,1,,,"capacitor 22uF 10 V X5R 0805, any equivalent",C_0805_2012Metric,SMD
+7,"C2,C5,C6,C7",4,,,"capacitor 100nF 50 V X7R 0603, any equivalent",C_0603_1608Metric,SMD
+8,J2,1,Phoenix Contact,1770953,"PTSM 0,5/ 2-2,5-V THR R44: push-in terminal 2p 2.5 mm, vertical, reflow (THR)","TerminalBlock_Phoenix_PTSM-0,5-2-2.5-V-THR_1x02_P2.50mm_Vertical",THT
+9,U1,1,Texas Instruments,TLV75533PDBVR,LDO 3.3 V 500 mA,SOT-23-5,SMD
+10,"C3,C4",2,,,"capacitor 1uF 16 V X7R 0603, any equivalent",C_0603_1608Metric,SMD
+11,U2,1,Texas Instruments,THVD1406DR,"RS-485 transceiver, auto-direction, 3-5.5 V",SOIC-8_3.9x4.9mm_P1.27mm,SMD
+12,D2,1,Semtech,SM712.TCT,RS-485 TVS array -7/+12 V,SOT-23,SMD
+13,U4,1,Texas Instruments,SN74LVC1G32DBVR,single 2-input OR gate,SOT-23-5,SMD
+14,U3,1,Texas Instruments,TCA9554PWR,I2C 8-bit I/O expander,TSSOP-16_4.4x5mm_P0.65mm,SMD
+15,"K1,K2,K3",3,IXYS / Littelfuse,CPC1017NTR,optoMOS relay SPST-NO (alt: Toshiba TLP170A),SOP-4_3.8x4.1mm_P2.54mm,SMD
+16,R8,1,,,"resistor 470R 1% 0603, any equivalent",R_0603_1608Metric,SMD
+17,R9,1,,,"resistor 100R 1% 0603, any equivalent",R_0603_1608Metric,SMD
+18,R10,1,,,"resistor 270R 1% 0603, any equivalent",R_0603_1608Metric,SMD
+19,"R11,R12,R13",3,,,"resistor 1k 1% 0603, any equivalent",R_0603_1608Metric,SMD
+20,D3,1,,,"LED green 0603, any equivalent",LED_0603_1608Metric,SMD
+21,J3,1,Molex,53398-0471,PicoBlade 4p vertical SMD,Molex_PicoBlade_53398-0471_1x04-1MP_P1.25mm_Vertical,SMD
+22,J4,1,Molex,53398-0471,PicoBlade 4p vertical SMD,Molex_PicoBlade_53398-0471_1x04-1MP_P1.25mm_Vertical,SMD
+23,J5,1,JST,BM04B-SRSS-TB,JST-SH 4p vertical SMD,JST_SH_BM04B-SRSS-TB_1x04-1MP_P1.00mm_Vertical,SMD

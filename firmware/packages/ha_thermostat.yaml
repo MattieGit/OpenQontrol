@@ -1,0 +1,67 @@
+# Values the UI shows, mirrored from Home Assistant.
+# The knob changes the target of ${climate_entity} through HA actions: in HA,
+# enable "Allow the device to perform Home Assistant actions" in the ESPHome
+# integration options for this device.
+
+substitutions:
+  climate_entity: climate.qube_thermostat
+  outside_temp_entity: sensor.qube_temp_outside
+  supply_temp_entity: sensor.qube_temp_supply
+  hp_status_entity: sensor.qube_status_heatpump
+
+sensor:
+  - platform: homeassistant
+    id: ha_target
+    entity_id: ${climate_entity}
+    attribute: temperature
+    on_value:
+      - component.update: round_display
+  - platform: homeassistant
+    id: outside_temp
+    entity_id: ${outside_temp_entity}
+  - platform: homeassistant
+    id: supply_temp
+    entity_id: ${supply_temp_entity}
+
+text_sensor:
+  - platform: homeassistant
+    id: ha_mode
+    entity_id: ${climate_entity}
+    on_value:
+      - component.update: round_display
+  - platform: homeassistant
+    id: ha_action
+    entity_id: ${climate_entity}
+    attribute: hvac_action
+    on_value:
+      - component.update: round_display
+  - platform: homeassistant
+    id: hp_status
+    entity_id: ${hp_status_entity}
+
+script:
+  - id: apply_target
+    then:
+      - homeassistant.action:
+          action: climate.set_temperature
+          data:
+            entity_id: ${climate_entity}
+          data_template:
+            temperature: "{{ t }}"
+          variables:
+            t: !lambda |-
+              char b[8];
+              snprintf(b, sizeof(b), "%.1f", id(pending_target));
+              return std::string(b);
+  - id: set_heating
+    parameters:
+      heat_on: bool
+    then:
+      - homeassistant.action:
+          action: climate.set_hvac_mode
+          data:
+            entity_id: ${climate_entity}
+          data_template:
+            hvac_mode: "{{ m }}"
+          variables:
+            m: !lambda 'return heat_on ? std::string("heat") : std::string("off");'

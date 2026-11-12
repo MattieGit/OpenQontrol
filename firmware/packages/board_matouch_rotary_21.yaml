@@ -1,0 +1,195 @@
+# Makerfabs MaTouch ESP32-S3 Rotary IPS Display 2.1" (ST7701S, 480x480 round).
+# Hardware only: display, backlight, knob, button, touch, I2C, Wi-Fi/API/OTA.
+# Pin map from the Makerfabs schematic v1.1 + their Arduino examples:
+#   display RGB: see data_pins, DE 2, VSYNC 42, HSYNC 3, PCLK 45
+#   display init SPI (3-wire): CS 1, SCK 46, SDA 0
+#   I2C (port J1 + CST826 touch at 0x15): SDA 17, SCL 18
+#   UART (port J2): TX 43, RX 44
+#   encoder 10/13, push button 14, backlight 38
+# Ports (PicoBlade 1.25 mm 4p, read with the label upright):
+#   J1 I2C : GND, 3V3, SDA, SCL     J2 UART: TX, RX, 3V3, GND
+
+substitutions:
+  wifi_output_power: 8.5dB   # default 20 dB gave TX retries/handshake timeouts on the PCB antenna
+
+esphome:
+  name: ${name}
+  friendly_name: ${friendly_name}
+
+esp32:
+  board: esp32-s3-devkitc-1
+  variant: esp32s3
+  flash_size: 16MB
+  cpu_frequency: 240MHz
+  framework:
+    type: esp-idf
+    sdkconfig_options:
+      # RGB panel from PSRAM: Espressif's settings against a drifting/garbled image
+      # (needed since ESPHome 2026.10 / ESP-IDF 5.5)
+      CONFIG_SPIRAM_FETCH_INSTRUCTIONS: y
+      CONFIG_SPIRAM_RODATA: y
+      # 2026.10 dropped the driver's per-loop esp_lcd_rgb_panel_restart(): let the
+      # hardware resync at every VSYNC instead, or a slipped frame stays shifted
+      CONFIG_LCD_RGB_RESTART_IN_VSYNC: y
+
+psram:
+  mode: octal
+  speed: 80MHz
+
+# Logs go over the native USB port, never over GPIO43/44 (the RS485 UART).
+logger:
+  hardware_uart: USB_SERIAL_JTAG
+
+api:
+  encryption:
+    key: !secret api_encryption_key
+
+ota:
+  - platform: esphome
+    password: !secret ota_password
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  output_power: ${wifi_output_power}
+  ap:
+    ssid: "${friendly_name} AP"
+    password: !secret wifi_ap_password
+
+captive_portal:
+
+i2c:
+  sda: GPIO17
+  scl: GPIO18
+  frequency: 400kHz
+  scan: true
+
+# Only used to send the ST7701S init sequence at boot.
+spi:
+  clk_pin:
+    number: GPIO46
+    ignore_strapping_warning: true
+  mosi_pin:
+    number: GPIO0
+    ignore_strapping_warning: true
+
+display:
+  - platform: mipi_rgb
+    id: round_display
+    model: CUSTOM
+    dimensions:
+      width: 480
+      height: 480
+    cs_pin: GPIO1
+    de_pin: GPIO2
+    pclk_pin:
+      number: GPIO45
+      ignore_strapping_warning: true
+    hsync_pin:
+      number: GPIO3
+      ignore_strapping_warning: true
+    vsync_pin: GPIO42
+    data_pins:
+      red: [GPIO11, GPIO15, GPIO12, GPIO16, GPIO21]
+      green: [GPIO39, GPIO7, GPIO47, GPIO8, GPIO48, GPIO9]
+      blue: [GPIO4, GPIO41, GPIO5, GPIO40, GPIO6]
+    # Timing as in the Makerfabs example (Arduino_GFX defaults: 12 MHz with
+    # octal PSRAM, pclk not inverted).
+    pclk_frequency: 12MHz
+    pclk_inverted: false
+    hsync_front_porch: 10
+    hsync_pulse_width: 8
+    hsync_back_porch: 50
+    vsync_front_porch: 10
+    vsync_pulse_width: 8
+    vsync_back_porch: 20
+    pixel_mode: 18bit
+    # rgb since ESPHome 2026.10 (bgr was right on 2026.6; the new init order flips it)
+    color_order: rgb
+    invert_colors: false
+    update_interval: 1s
+    # Arduino_GFX st7701_type5_init_operations (the 2.1" round panel), minus
+    # MADCTL/COLMOD/SLPOUT/DISPON which ESPHome appends itself.
+    init_sequence:
+      # 2026.10 prepends SWRESET + only 10 ms; the ST7701 needs 120 ms after a reset from sleep-out
+      - delay 120ms
+      - [0xFF, 0x77, 0x01, 0x00, 0x00, 0x10]
+      - [0xC0, 0x3B, 0x00]
+      - [0xC1, 0x0B, 0x02]
+      - [0xC2, 0x00, 0x02]
+      - [0xCC, 0x10]
+      - [0xCD, 0x08]
+      - [0xB0, 0x02, 0x13, 0x1B, 0x0D, 0x10, 0x05, 0x08, 0x07, 0x07, 0x24, 0x04, 0x11, 0x0E, 0x2C, 0x33, 0x1D]
+      - [0xB1, 0x05, 0x13, 0x1B, 0x0D, 0x11, 0x05, 0x08, 0x07, 0x07, 0x24, 0x04, 0x11, 0x0E, 0x2C, 0x33, 0x1D]
+      - [0xFF, 0x77, 0x01, 0x00, 0x00, 0x11]
+      - [0xB0, 0x5D]
+      - [0xB1, 0x43]
+      - [0xB2, 0x81]
+      - [0xB3, 0x80]
+      - [0xB5, 0x43]
+      - [0xB7, 0x85]
+      - [0xB8, 0x20]
+      - [0xC1, 0x78]
+      - [0xC2, 0x78]
+      - [0xD0, 0x88]
+      - [0xE0, 0x00, 0x00, 0x02]
+      - [0xE1, 0x03, 0xA0, 0x00, 0x00, 0x04, 0xA0, 0x00, 0x00, 0x00, 0x20, 0x20]
+      - [0xE2, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00]
+      - [0xE3, 0x00, 0x00, 0x11, 0x00]
+      - [0xE4, 0x22, 0x00]
+      - [0xE5, 0x05, 0xEC, 0xA0, 0xA0, 0x07, 0xEE, 0xA0, 0xA0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00]
+      - [0xE6, 0x00, 0x00, 0x11, 0x00]
+      - [0xE7, 0x22, 0x00]
+      - [0xE8, 0x06, 0xED, 0xA0, 0xA0, 0x08, 0xEF, 0xA0, 0xA0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00]
+      - [0xEB, 0x00, 0x00, 0x40, 0x40, 0x00, 0x00, 0x00]
+      - [0xED, 0xFF, 0xFF, 0xFF, 0xBA, 0x0A, 0xBF, 0x45, 0xFF, 0xFF, 0x54, 0xFB, 0xA0, 0xAB, 0xFF, 0xFF, 0xFF]
+      - [0xEF, 0x10, 0x0D, 0x04, 0x08, 0x3F, 0x1F]
+      - [0xFF, 0x77, 0x01, 0x00, 0x00, 0x13]
+      - [0xEF, 0x08]
+      - [0xFF, 0x77, 0x01, 0x00, 0x00, 0x00]
+
+touchscreen:
+  - platform: cst816   # detects the CST826 at 0x15; no INT/RST pins needed
+    id: touch
+    display: round_display
+
+output:
+  - platform: ledc
+    id: backlight_pwm
+    pin: GPIO38
+
+light:
+  - platform: monochromatic
+    id: backlight
+    name: "Backlight"
+    output: backlight_pwm
+    restore_mode: ALWAYS_ON
+    default_transition_length: 250ms
+
+sensor:
+  - platform: rotary_encoder
+    id: knob
+    # A/B swapped vs the Makerfabs example (CLK 13 / DT 10): with 13 as pin_a
+    # clockwise counted down.
+    pin_a:
+      number: GPIO10
+      mode: INPUT_PULLUP
+    pin_b:
+      number: GPIO13
+      mode: INPUT_PULLUP
+    resolution: 1
+
+  - platform: wifi_signal
+    name: "WiFi signal"
+    update_interval: 60s
+
+binary_sensor:
+  - platform: gpio
+    id: button
+    pin:
+      number: GPIO14
+      mode: INPUT_PULLUP
+      inverted: true
+    filters:
+      - delayed_on: 20ms
+      - delayed_off: 20ms

@@ -1,0 +1,53 @@
+Ref,Value,Footprint,MPN,DNP,Note
+J1,Wall 5V/GND/A/B,"TerminalBlock_Phoenix_PTSM-0,5-4-2.5-H-THR_1x04_P2.50mm_Horizontal","Phoenix PTSM 0,5/4-2,5-H THR or clone",,"low-profile push-in, 0.14-0.5 mm2, wire entry sideways; pin 1 = B (A/B on the RS485 side); VERIFY the LinQ cable gauge"
+F1,PTC 0.75A hold,Fuse_1206_3216Metric,,,resettable
+Q1,AO3401A,SOT-23,AO3401A,,"P-FET reverse polarity: D=input, S=load"
+R1,10k,R_0603_1608Metric,,,Q1 gate pull-down
+D1,SMBJ6.0A,D_SMB,SMBJ6.0A,,"TVS, 6.0 V stand-off (bus 5 V measures 5.5 V)"
+C1,22uF,C_0805_2012Metric,,,
+C2,100nF,C_0603_1608Metric,,,
+J2,MaTouch 5V out,"TerminalBlock_Phoenix_PTSM-0,5-2-2.5-V-THR_1x02_P2.50mm_Vertical","Phoenix PTSM 0,5/2-2,5-V THR or clone",,"USB-C pigtail: red = +5V (pin 1), black = GND"
+U1,TLV75533PDBVR,SOT-23-5,TLV75533PDBVR,,LDO 3.3 V 500 mA; keep away from J5/sensor cable
+C3,1uF,C_0603_1608Metric,,,
+C4,1uF,C_0603_1608Metric,,,
+U2,THVD1406DR,SOIC-8_3.9x4.9mm_P1.27mm,THVD1406DR,,auto-direction RS485; VERIFY RE behaviour in auto-direction mode
+C5,100nF,C_0603_1608Metric,,,
+R4,0R,R_0603_1608Metric,,DNP,"alternative: RE low = receiver always on, echoes own TX"
+R5,10k,R_0603_1608Metric,,,RE high (default fit)
+R6,10k,R_0603_1608Metric,,,SHDN high = always on
+D2,SM712,SOT-23,SM712,,RS485 TVS -7/+12 V; pin 3 common
+U4,74LVC1G32,SOT-23-5,74LVC1G32DBVR,,OR gate in the TX path
+C6,100nF,C_0603_1608Metric,,,
+R7,10k,R_0603_1608Metric,,,power-up default = TX blocked
+U3,TCA9554PWR,TSSOP-16_4.4x5mm_P0.65mm,TCA9554PWR,,address 0x20; ESPHome pca9554
+C7,100nF,C_0603_1608Metric,,,
+K1,CPC1017N,SOP-4_3.8x4.1mm_P2.54mm,CPC1017N or TLP170A,,termination switch
+R8,470R,R_0603_1608Metric,,,K1 LED ~4.5 mA
+R9,100R,R_0603_1608Metric,,,termination (with R_on ≈ 120 R)
+K2,CPC1017N,SOP-4_3.8x4.1mm_P2.54mm,CPC1017N or TLP170A,,bias pull-up switch
+K3,CPC1017N,SOP-4_3.8x4.1mm_P2.54mm,CPC1017N or TLP170A,,bias pull-down switch
+R10,270R,R_0603_1608Metric,,,K2+K3 LEDs ~3.3 mA
+R11,1k,R_0603_1608Metric,,,bias A (390R only for a terminated bus)
+R12,1k,R_0603_1608Metric,,,bias B
+D3,LED green,LED_0603_1608Metric,,,master mode
+R13,1k,R_0603_1608Metric,,,
+J3,MaTouch I2C (J1),Molex_PicoBlade_53398-0471_1x04-1MP_P1.25mm_Vertical,Molex 53398-0471 or clone,,"GND, 3V3, SDA, SCL; 3V3 not connected (own LDO)"
+J4,MaTouch UART (J2),Molex_PicoBlade_53398-0471_1x04-1MP_P1.25mm_Vertical,Molex 53398-0471 or clone,,"GND, 3V3, RX, TX; 3V3 not connected (own LDO)"
+R14,0R,R_0603_1608Metric,,DNP,never fit with the LDO: would parallel two regulators
+R15,0R,R_0603_1608Metric,,DNP,never fit
+R16,4.7k,R_0603_1608Metric,,DNP,"I2C pull-up, only if the MaTouch lacks them"
+R17,4.7k,R_0603_1608Metric,,DNP,I2C pull-up
+J5,SHT45 satellite,JST_SH_BM04B-SRSS-TB_1x04-1MP_P1.00mm_Vertical,JST BM04B-SRSS-TB or clone,,"STEMMA QT: GND, V+, SDA, SCL"
+H1,M2.5,MountingHole_2.7mm_M2.5,,,
+H2,M2.5,MountingHole_2.7mm_M2.5,,,
+TP1,+5V,TestPoint_Pad_D1.0mm,,,
+TP2,+3V3,TestPoint_Pad_D1.0mm,,,
+TP3,GND,TestPoint_Pad_D1.0mm,,,
+TP4,BUS_A,TestPoint_Pad_D1.0mm,,,
+TP5,BUS_B,TestPoint_Pad_D1.0mm,,,
+TP6,TX,TestPoint_Pad_D1.0mm,,,
+TP7,RX,TestPoint_Pad_D1.0mm,,,
+TP8,U2_D,TestPoint_Pad_D1.0mm,,,
+TP9,EXP_P4,TestPoint_Pad_D1.0mm,,,
+TP10,EXP_P5,TestPoint_Pad_D1.0mm,,,
+TP11,EXP_INT,TestPoint_Pad_D1.0mm,,,

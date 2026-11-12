@@ -1,0 +1,19 @@
+# Optional STCC4 CO2 sensor on the satellite board (U2). Needs ESPHome >= 2026.10.
+# The STCC4 measures CO2 by thermal conductivity and needs the room temperature and
+# humidity for compensation: ESPHome passes the SHT45 values (sensor_sht45 package);
+# the STCC4's own SHT4x controller pins are not used on this board.
+# Single-shot every 60 s: continuous mode would publish every second (recorder noise)
+# for no benefit in a living room.
+# Needs: sensor_sht45.
+
+sensor:
+  - platform: stcc4
+    id: co2_sensor
+    address: 0x64
+    measurement_mode: single_shot
+    update_interval: 60s
+    temperature_source: room_temp
+    humidity_source: room_humidity
+    co2:
+      id: room_co2
+      name: "CO2"

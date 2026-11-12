@@ -1,0 +1,21 @@
+# SHT45 room sensor on the I2C port (prototype: Adafruit SHT45 STEMMA QT on J1;
+# backpack: the satellite board in the adapter ring, via J5).
+# temp_offset corrects self-heating / placement; find it by comparing with a
+# reference thermometer next to the display for a day.
+
+substitutions:
+  temp_offset: "0.0"
+
+sensor:
+  - platform: sht4x
+    address: 0x44
+    precision: High
+    update_interval: 30s
+    temperature:
+      id: room_temp
+      name: "Temperature"
+      filters:
+        - offset: ${temp_offset}
+    humidity:
+      id: room_humidity
+      name: "Humidity"

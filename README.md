@@ -1,0 +1,99 @@
+# MaTouch Qube thermostat
+
+A Nest-style room thermostat for the HR-Energy Qube heat pump, as a DIY replacement for the LinQ wall unit:
+a Makerfabs MaTouch ESP32-S3 Rotary 2.1" running ESPHome, an SHT45 room sensor (optional STCC4 CO2),
+and an RS485 link to the Qube on the existing LinQ wall cable.
+
+> **Work in progress.** The firmware runs on a hand-wired prototype. The backpack and sensor PCBs (v0.3) are
+> designed and DRC-clean but **not yet built or tested**. Don't order boards from this repo yet.
+
+Not affiliated with or endorsed by HR-Energy. Qube and LinQ are names of their products, used here only to
+say what this is compatible with.
+
+## Parts
+
+| Part | Notes |
+|---|---|
+| Makerfabs **MaTouch ESP32-S3 Rotary IPS Display 2.1"** (ST7701S, 480×480, rotary knob + push) | the display and controller |
+| **Backpack PCB** (`hardware/kicad/backpack`) | sits at the bottom of the wall box: wall terminal, protection, 5 V to the MaTouch, 3.3 V RS485 transceiver, switchable termination/bias |
+| **Sensor ("satellite") PCB** (`hardware/kicad/satellite`) | 10 × 18 mm, SHT45, optional Sensirion STCC4 CO2; sits in the adapter ring, away from the wall-box air |
+| **3D-printed adapter ring** (`hardware/enclosure`) | mounts the MaTouch on a standard Ø60 mm flush wall box and holds the sensor board |
+| 1× USB-C power pigtail with a **90° plug**, 2 wires (VBUS + GND), 10–15 cm | backpack J2 → MaTouch USB-C. A straight plug is too long for the box |
+| 2× Molex **PicoBlade 1.25 mm 4-pin**, double-ended, **same-direction** (pin 1 to pin 1), 10–15 cm | backpack J3/J4 → MaTouch I2C / UART ports |
+| 1× **JST-SH 1.0 mm 4-pin** (STEMMA QT / Qwiic), ≈10 cm | backpack J5 → sensor board |
+| The existing LinQ wall cable (4 wires: +5 V, GND, A, B) | into the backpack's J1 push-in terminal: 1 = B, 2 = A, 3 = GND, 4 = +5 V (0.14–0.5 mm²) |
+
+| Folder | Contents | Status |
+|---|---|---|
+| `firmware/` | ESPHome packages + example device config | UI, sensor, HA control and bus monitor running on the prototype; backpack package validated + compiled, untested on hardware |
+| `hardware/kicad/` | `gen_netlist.py` (parts + nets), `build_pcb.py` (placement), `route.py` (Freerouting + GND planes) → `backpack/backpack-routed.kicad_pcb`, satellite board, BOMs | v0.3: placed + autorouted, DRC 0 errors; needs a human review, not yet built |
+| `hardware/renders/` | copper renders of the routed boards | |
+| `hardware/fab/<board>/` | PCBWay order files: `-gerbers.zip`, `-bom.csv`, `-centroid.csv` (made by `kicad/fab.py`); the satellite has `with-co2/` and `without-co2/` | v0.3, not yet built |
+| `hardware/enclosure/front_view.py` | front-view drawing (SVG/PNG) computed from the `.scad` parameters | |
+| `hardware/enclosure/adapter_ring.scad` (+ `.stl`/`.3mf`) | parametric wall adapter (60 mm flush box) with a vented SHT45 pocket | v2: housing sunk into the box, test print pending |
+
+Background in `docs/`:
+- [`rs485-bus.md`](docs/rs485-bus.md): the sniffed Qube ↔ LinQ bus (38 400 8N1 Modbus RTU, register map).
+- [`backpack-pcb-spec.md`](docs/backpack-pcb-spec.md): backpack schematic spec, BOM, depth budget, open items.
+
+## Firmware
+
+`firmware/matouch-qube-thermostat.yaml` combines the packages:
+
+| Package | What |
+|---|---|
+| `board_matouch_rotary_21` | display (ST7701S over mipi_rgb), backlight, knob, button, CST826 touch, I2C, Wi-Fi/API/OTA |
+| `sensor_sht45` | SHT45 temperature/humidity with `temp_offset` |
+| `ha_thermostat` | mirrors the HA climate entity, outside/flow temperature and heat pump status; scripts that set the target / heating mode |
+| `ui_nest` | home (orange while heating, tick ring, setpoint), menu, info page, dimming; turn + **press to confirm**, no press within 10 s = cancelled |
+| `rs485_monitor` | listen-only UART on GPIO44 (38 400 8N1), hex log, "RS485 bus traffic" sensor |
+| `backpack_v1` | only with the backpack PCB: TCA9554 switches for TX, termination and bias; "RS485 bus mode" Monitor/Master with a lock-out while another master is active |
+| `sensor_stcc4` | only with the optional STCC4 on the satellite: CO2 every 60 s, compensated with the SHT45 values. **Needs ESPHome ≥ 2026.10** (which needs Python ≥ 3.12) |
+
+In Home Assistant, enable **"Allow the device to perform Home Assistant actions"** in the ESPHome
+integration options of the device, or the knob cannot change the thermostat.
+
+Master mode (the MaTouch writing room temperature and demand to the Qube like the LinQ, so heating works
+without HA) is the next firmware step. It needs the backpack and "LinQ room" enabled on the Qube.
+
+## Hardware
+
+Prototype wiring (works, see the bus doc): MAX13487E 5 V module with RXD(=DI)+EN on 5 V, 120 Ω removed,
+A/B crossed, RO → 10k/15k divider → GPIO44; SHT45 STEMMA QT on J1; MaTouch powered by a USB-C pigtail
+from the wall 5 V.
+
+Backpack v1: round Ø 48 mm board at the bottom of the wall box. Wall 5 V/GND/A/B in a low-profile
+push-in terminal (pin 1 = B, 2 = A, 3 = GND, 4 = +5V) → protection → 2-pole vertical push-in for a 90° USB-C
+plug pigtail to the MaTouch; THVD1406 3.3 V auto-direction transceiver; TCA9554 expander switching TX
+(via an OR gate), 120 Ω termination and 1 kΩ bias (optoMOS), all off at power-up; PicoBlade cables to the
+MaTouch ports; vertical JST-SH to the satellite in the adapter ring.
+
+Satellite (10 × 18 mm): SHT45 + optional Sensirion STCC4 CO2 sensor (U2 + C2; leave both off for no CO2),
+both on the main I2C bus (0x44, 0x64). The STCC4 footprint is our own (`kicad/lib/qube_linq_diy.pretty`, from the
+datasheet v1 June 2025 land pattern); its SHT4x controller pins sit on floating pads, as the datasheet requires.
+
+KiCad (9.x) pipeline, run where KiCad and Freerouting are installed:
+```
+python3 gen_netlist.py                         # netlists + BOMs
+python3 build_pcb.py                           # placed boards
+python3 route.py backpack/backpack.kicad_pcb   # autoroute + GND planes -> backpack-routed.kicad_pcb
+python3 route.py satellite/satellite.kicad_pcb --manual   # hand-routed in build_pcb.py: planes only
+kicad-cli pcb drc backpack/backpack-routed.kicad_pcb
+python3 fab.py backpack/backpack-routed.kicad_pcb backpack     # -> ../fab/backpack/
+python3 fab.py satellite/satellite-routed.kicad_pcb satellite
+```
+Open `backpack-routed.kicad_pcb` in KiCad to review. There is no schematic drawing: `gen_netlist.py`
+is the source of truth.
+
+Adapter ring: `adapter_ring.scad` uses the Makerfabs dimension drawing (front ring Ø79, fixed back Ø50,
+2 mm push travel, 26 mm housing behind the front ring) and the measured 13 mm fixed-back length. The whole Ø50
+housing sinks into the box: its back sits 20 mm deep on four stop tabs at the end of the collar, so pressing the
+screen cannot push the device into the wall, and only the front ring stands proud, 3 mm in front of the plate
+(1 mm when pressed): screen face ≈17 mm from the wall. Only the last 6 mm of the fixed back sit in a close bore
+(Ø50.6, no crush ribs: those made it too tight to insert, 2026-11-02); everything in front of that is a Ø52
+clearance bore, so the turning/pressing part runs free. The SHT45 satellite (10 × 18 mm) lies flat in a slim
+ledge 1 mm under the ring (30 × 7.7 mm, 14 mm off the wall, so 3.3 mm behind the screen face): parts down over
+floor vents, air leaves through a front slot. It slides in from the wall side before the adapter is screwed on
+(front edge in a groove, far end on a rail, plug end free); the cable runs up a wall-side groove to the collar.
+The Adafruit SHT45 breakout (25.4 × 17.8 mm) does not fit the ledge. The tabs sit between the cardinal points, so the USB-C plug clears them in any of the
+four display rotations (0, 90, 180, 270°). The box screws (60 mm spacing) clear the Ø55 collar.

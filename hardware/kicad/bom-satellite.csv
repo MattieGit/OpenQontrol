@@ -1,0 +1,6 @@
+Ref,Value,Footprint,MPN,DNP,Note
+U1,SHT45-AD1B,Sensirion_DFN-4_1.5x1.5mm_P0.8mm_SHT4x_NoCentralPad,SHT45-AD1B,,"I2C 0x44; no copper pour around it, slots on three sides"
+C1,100nF,C_0603_1608Metric,,,
+U2,STCC4,Sensirion_STCC4_LGA-8_3x4mm,STCC4-D-R3,,"optional CO2 (thermal conductivity), I2C 0x64 (ADDR to GND); pins 2/8 floating per datasheet"
+C2,100nF,C_0603_1608Metric,,,
+J1,to backpack J5,JST_SH_SM04B-SRSS-TB_1x04-1MP_P1.00mm_Horizontal,JST SM04B-SRSS-TB or clone,,"STEMMA QT: GND, V+, SDA, SCL"

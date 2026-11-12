@@ -1,0 +1,103 @@
+# Backpack PCB v1 (see the hardware spec): TCA9554 I2C expander at 0x20 that
+# switches the RS485 side of the THVD1406 auto-direction transceiver.
+#   P0 TX_INHIBIT (10 k pull-up: high = TX blocked, low = TX passes)
+#   P1 /TERM (low = 120 R on)   P2 /BIAS (low = 1 k bias on)   P3 /LED (low = on)
+#   P1-P3 sink the optoMOS/LED current (the expander sinks well, sources poorly).
+# Everything powers up "off": the board cannot transmit until the firmware
+# allows it, so it is safe next to an existing LinQ.
+#
+# Bus mode "Master" only opens TX when no other master has been heard for
+# 60 s (bus_last_traffic from rs485_monitor). The Modbus master logic itself
+# (writing room temperature/demand like the LinQ) is not part of this version:
+# for now Master mode only prepares the hardware.
+# Needs: rs485_monitor.
+
+pca9554:
+  - id: backpack_io
+    address: 0x20
+
+switch:
+  - platform: gpio
+    id: bp_tx_enable
+    internal: true
+    restore_mode: ALWAYS_OFF
+    pin:
+      pca9554: backpack_io
+      number: 0
+      mode:
+        output: true
+      inverted: true   # on = P0 low = TX passes
+  - platform: gpio
+    id: bp_led
+    internal: true
+    restore_mode: ALWAYS_OFF
+    pin:
+      pca9554: backpack_io
+      number: 3
+      mode:
+        output: true
+      inverted: true   # active low
+  - platform: gpio
+    id: bp_termination
+    name: "RS485 termination"
+    entity_category: config
+    icon: mdi:resistor
+    restore_mode: RESTORE_DEFAULT_OFF
+    pin:
+      pca9554: backpack_io
+      number: 1
+      mode:
+        output: true
+      inverted: true   # active low
+  - platform: gpio
+    id: bp_bias
+    name: "RS485 bias"
+    entity_category: config
+    icon: mdi:resistor
+    restore_mode: RESTORE_DEFAULT_OFF
+    pin:
+      pca9554: backpack_io
+      number: 2
+      mode:
+        output: true
+      inverted: true   # active low
+
+select:
+  - platform: template
+    id: bus_mode
+    name: "RS485 bus mode"
+    entity_category: config
+    icon: mdi:swap-horizontal
+    options:
+      - Monitor
+      - Master
+    initial_option: Monitor
+    optimistic: true
+    restore_value: true
+
+text_sensor:
+  - platform: template
+    id: bus_state
+    name: "RS485 bus state"
+    entity_category: diagnostic
+    update_interval: never
+
+interval:
+  - interval: 1s
+    then:
+      - lambda: |-
+          // TX only in Master mode and only while no other master is active.
+          const bool master = id(bus_mode).current_option() == std::string("Master");
+          const bool foreign = id(bus_last_traffic) != 0 && millis() - id(bus_last_traffic) < 60000;
+          const bool tx = master && !foreign;
+          if (tx != id(bp_tx_enable).state) {
+            if (tx) id(bp_tx_enable).turn_on(); else id(bp_tx_enable).turn_off();
+            if (tx) id(bp_led).turn_on(); else id(bp_led).turn_off();
+          }
+          // NOTE for the future master logic: it must not count its own requests
+          // as foreign traffic in bus_last_traffic, or it blocks itself.
+          const char *st = !master ? "monitor" : foreign ? "blocked: other master on the bus" : "master (TX enabled)";
+          if (id(bus_state).state != st) {
+            id(bus_state).publish_state(st);
+            if (master && foreign) ESP_LOGW("backpack", "Master mode requested, but another master is active: TX blocked");
+          }
