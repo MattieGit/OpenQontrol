@@ -67,6 +67,7 @@ display:
 
         const char *top = off ? "UIT" : id(pending) ? "NIEUW DOEL" : heating ? "VERWARMEN" : "DOEL";
         it.print(cx, 145, id(font_label), soft, TextAlign::CENTER, top);
+        if (heating && !id(pending)) it.image(cx, 106, id(icon_fire), ImageAlign::CENTER, white);
         if (off) {
           it.print(cx, cy + 5, id(font_mid), white, TextAlign::CENTER, "UIT");
         } else if (std::isnan(target)) {
@@ -98,18 +99,14 @@ display:
         } else if (now < id(sent_until)) {
           // Confirmed: check mark + "Ingesteld".
           int x1, y1, w, h;
-          it.get_text_bounds(cx + 14, 338, "Ingesteld", id(font_label), TextAlign::CENTER, &x1, &y1, &w, &h);
-          const int mx = x1 - 30, my = y1 + h / 2;
-          for (int k = -1; k <= 1; k++) {
-            it.line(mx, my + k, mx + 7, my + 7 + k, white);
-            it.line(mx + 7, my + 7 + k, mx + 20, my - 7 + k, white);
-          }
-          it.print(cx + 14, 338, id(font_label), white, TextAlign::CENTER, "Ingesteld");
+          it.get_text_bounds(cx + 18, 338, "Ingesteld", id(font_label), TextAlign::CENTER, &x1, &y1, &w, &h);
+          it.image(x1 - 20, y1 + h / 2, id(icon_check), ImageAlign::CENTER, white);
+          it.print(cx + 18, 338, id(font_label), white, TextAlign::CENTER, "Ingesteld");
         } else if (now < id(cancelled_until)) {
           it.print(cx, 338, id(font_label), Color(255, 176, 0), TextAlign::CENTER, "Niet opgeslagen");
-        } else if (!online) {
-          bottom = "Geen verbinding";
         }
+        // No connection to HA: icon at the bottom (the knob keeps working on its own).
+        if (!online) it.image(cx, 392, id(icon_wifi_off), ImageAlign::CENTER, soft);
         if (bottom != nullptr) {
           it.print(cx, 338, id(font_label), soft, TextAlign::CENTER, bottom);
         } else if (id(pending) || now < id(sent_until) || now < id(cancelled_until)) {
@@ -188,6 +185,25 @@ touchscreen:
           else if (id(ui_page) == 2) id(ui_page) = 0;
           id(round_display).update();
 
+# Material Design Icons (same set as HA), built into the firmware as 1-bit images
+# and drawn in any colour.
+image:
+  - file: mdi:fire
+    id: icon_fire
+    resize: 40x40
+    type: BINARY
+    transparency: chroma_key
+  - file: mdi:check-circle
+    id: icon_check
+    resize: 30x30
+    type: BINARY
+    transparency: chroma_key
+  - file: mdi:wifi-off
+    id: icon_wifi_off
+    resize: 30x30
+    type: BINARY
+    transparency: chroma_key
+
 font:
   - file: "gfonts://Roboto@300"
     id: font_big
@@ -250,6 +266,9 @@ globals:
   - id: cancelled_until    # "Niet opgeslagen" shown until then
     type: uint32_t
     initial_value: "0"
+  - id: press_lock_until   # presses ignored until then (right after a confirm)
+    type: uint32_t
+    initial_value: "0"
   - id: dimmed
     type: bool
     initial_value: "false"
@@ -297,7 +316,10 @@ script:
               if (id(pending)) {
                 id(pending) = false;
                 id(sent_until) = millis() + 5000;
+                id(press_lock_until) = millis() + 1500;   // a 2nd press / button bounce must not open the menu
                 id(apply_target).execute();
+              } else if (millis() < id(press_lock_until)) {
+                // just confirmed: ignore
               } else {
                 id(ui_page) = 1;
                 id(menu_sel) = 0;
