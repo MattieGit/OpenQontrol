@@ -56,11 +56,11 @@ fit_clearance  = 0.3;    // radial clearance around the back housing in the grip
 free_clearance = 1.0;    // radial clearance around the turning/pressing part (plate hole + front of the collar)
 grip_len       = 6;      // only this last part of the fixed back is held
 lead_in        = 1.0;    // chamfer from the clearance bore into the grip zone
-collar_t       = 1.6;    // collar wall inside the box
+collar_t       = 2.0;    // collar wall inside the box (1.6 until v2.1; the lug slots split it into four fingers, 2026-12-02)
 stop_count     = 4;      // stop tabs at the inner end of the collar: the fixed back rests on them
-stop_w         = 5;
+stop_w         = 8;      // 5 until v2.1
 stop_r         = 2;      // how far a tab reaches inward over the back edge
-stop_t         = 1.2;
+stop_t         = 2.4;    // 1.2 until v2.1: the tabs bent when the display was pressed in (2026-12-02); stiffness ~ t^3
 stop_angle     = 45;     // tabs between the cardinal points: the USB-C plug fits a gap in all four display rotations
 
 /* [Sensor ledge] */

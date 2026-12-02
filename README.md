@@ -101,7 +101,9 @@ floor vents, air leaves through a front slot. It slides in from the wall side be
 (front edge in a groove, far end on a rail, plug end free); the cable runs in a 5.5 × 2.2 mm groove on the wall
 side of the plate and continues, round a 45° ramp, in a 0.8 mm channel down the outside of the collar, so it is
 not pinched between the box rim and the plate (v2.1). Four full-length 10 mm slots in the collar (12, 3, 6 and
-9 o'clock, `lug_*` parameters) clear the plastic bosses around the box's screw inserts (v2.1).
+9 o'clock, `lug_*` parameters) clear the plastic bosses around the box's screw inserts (v2.1). The slots split the collar
+into four fingers, so from v2.2 the stop tabs are 2.4 mm thick and 8 mm wide (were 1.2 x 5 mm, they bent when
+the display was pressed in) and the collar wall is 2.0 mm (was 1.6).
 The Adafruit SHT45 breakout (25.4 × 17.8 mm) does not fit the ledge. The tabs sit between the cardinal points, so the USB-C plug clears them in any of the
 four display rotations (0, 90, 180, 270°). The box screws (60 mm spacing) clear the Ø55 collar.
 
