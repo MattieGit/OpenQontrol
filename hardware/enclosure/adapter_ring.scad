@@ -83,8 +83,9 @@ vent_w         = 1.6;
 vent_pitch     = 3.2;
 front_slot_w   = 20;
 front_slot_h   = 1.4;
-cable_groove_w = 4;      // JST-SH cable from the plug end to the collar (wall side), then into the box beside the collar
-cable_groove_d = 1.6;
+cable_groove_w = 5.5;    // JST-SH cable from the plug end to the collar (wall side), then down the outside of the collar
+cable_groove_d = 2.2;    // 2026-12-02: 4 x 1.6 pinched the cable between the box rim and the plate; 0.8 mm skin left
+collar_chan_d  = 0.8;    // channel in the outside of the collar for the same cable (collar wall ~1.7 mm there)
 web_w          = 20;     // web between the plate and the ledge (behind the ring)
 web_fillet     = 3;
 
@@ -170,7 +171,20 @@ module sensor_pocket() {
     // collar, so nothing has to be threaded: the cable drops into the box through the gap
     // between the collar and the box wall ((box_d - collar_d) / 2, ~2.4 mm)
     translate([cable_x - cable_groove_w / 2, floor_top, -1])
-        cube([cable_groove_w, -floor_top - sqrt(pow(collar_d / 2, 2) - pow(cable_x, 2)) - 0.3, cable_groove_d + 1]);
+        cube([cable_groove_w, -floor_top - collar_out_y + collar_chan_d, cable_groove_d + 1]);
+}
+
+// the cable continues down the outside of the collar in a shallow channel, so it is not pinched
+// against the box rim; a 45° ramp joins the plate groove and the channel
+collar_out_y = sqrt(pow(collar_d / 2, 2) - pow(cable_x, 2));   // |y| of the collar's outside at the cable
+module collar_channel() {
+    x0 = cable_x - cable_groove_w / 2;
+    translate([x0, -collar_out_y - 2, -collar_depth - stop_t - 1])
+        cube([cable_groove_w, 2 + collar_chan_d, collar_depth + stop_t + 1]);
+    hull() {
+        translate([x0, -collar_out_y - cable_groove_d, -0.01]) cube([cable_groove_w, cable_groove_d + collar_chan_d, cable_groove_d]);
+        translate([x0, -collar_out_y - 0.01, -cable_groove_d]) cube([cable_groove_w, collar_chan_d + 0.01, cable_groove_d]);
+    }
 }
 
 module board_rail() {
@@ -197,6 +211,7 @@ module adapter() {
         }
         bore();
         lug_slots();
+        collar_channel();
         screw_slots();
         sensor_pocket();
     }
@@ -211,6 +226,10 @@ if (screw_spacing / 2 - screw_d / 2 < collar_d / 2) echo("WARNING: box screws hi
 if (screw_spacing / 2 - screw_head_d / 2 < free_d / 2)
     echo("WARNING: box screw heads overlap the housing hole: use countersunk screws below the housing, or a smaller matouch_back_d");
 if (lug_reach > (box_d - matouch_back_d) / 2) echo("WARNING: the box's screw bosses reach the MaTouch housing itself; slots do not help");
+if (abs(atan2(cable_x, collar_out_y)) - asin((cable_groove_w / 2) / (collar_d / 2)) < asin((lug_slot_w / 2) / (collar_d / 2)) + 2)
+    echo("WARNING: the collar cable channel runs into the 6 o'clock lug slot");
+if (collar_out_y - collar_chan_d - sqrt(pow(free_d / 2, 2) - pow(cable_x, 2)) < 0.6) echo("WARNING: collar cable channel leaves < 0.6 mm wall");
+if (plate_t - cable_groove_d < 0.6) echo("WARNING: plate cable groove leaves < 0.6 mm skin");
 if (lug_slot_w / 2 > collar_d / 2 * sin(stop_angle) - stop_w / 2) echo("WARNING: lug slots cut into the stop tabs");
 if (ledge_depth > plate_t + ring_gap + 11.3) echo("WARNING: the ledge sticks out past the screen");
 if (pocket_z + groove_in - sat_d < 0) echo("WARNING: satellite deeper than the ledge pocket");
