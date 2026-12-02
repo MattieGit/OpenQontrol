@@ -4,8 +4,10 @@ An open, Nest-style room thermostat for the HR-Energy Qube heat pump, as a DIY r
 a Makerfabs MaTouch ESP32-S3 Rotary 2.1" running ESPHome, an SHT45 room sensor (optional STCC4 CO2),
 and an RS485 link to the Qube on the existing LinQ wall cable.
 
-> **Work in progress.** The firmware runs on a hand-wired prototype. The backpack and sensor PCBs (v0.3) are
-> designed and DRC-clean but **not yet built or tested**. Don't order boards from this repo yet.
+> **Work in progress.** The v0.3 backpack and sensor boards are built and passed a desk test (2026-11-29); the
+> first wall installation is under way. Master mode (replacing the LinQ on the bus) is not written yet.
+> Read [`docs/installation.md`](docs/installation.md) before you order or build anything: it lists the cable
+> pitfalls found so far.
 
 Not affiliated with or endorsed by HR-Energy. Qube and LinQ are names of their products, used here only to
 say what this is compatible with.
@@ -19,20 +21,21 @@ say what this is compatible with.
 | **Sensor ("satellite") PCB** (`hardware/kicad/satellite`) | 10 × 18 mm, SHT45, optional Sensirion STCC4 CO2; sits in the adapter ring, away from the wall-box air |
 | **3D-printed adapter ring** (`hardware/enclosure`) | mounts the MaTouch on a standard Ø60 mm flush wall box and holds the sensor board |
 | 1× USB-C power pigtail with a **90° plug**, 2 wires (VBUS + GND), 10–15 cm | backpack J2 → MaTouch USB-C. A straight plug is too long for the box |
-| 2× Molex **PicoBlade 1.25 mm 4-pin**, double-ended, **same-direction** (pin 1 to pin 1), 10–15 cm | backpack J3/J4 → MaTouch I2C / UART ports |
-| 1× **JST-SH 1.0 mm 4-pin** (STEMMA QT / Qwiic), ≈10 cm | backpack J5 → sensor board |
-| The existing LinQ wall cable (4 wires: +5 V, GND, A, B) | into the backpack's J1 push-in terminal: 1 = B, 2 = A, 3 = GND, 4 = +5 V (0.14–0.5 mm²) |
+| 2× Molex **PicoBlade 1.25 mm 4-pin**, double-ended, 10–15 cm | backpack J3/J4 → MaTouch I2C / UART ports. On v0.3 the working cable is the one that *looks* reversed (pin 1 to pin 4): check GND to GND with a continuity tester, see the installation doc |
+| 1× **JST-SH 1.0 mm 4-pin**, true pin-1-to-pin-1 (STEMMA QT / Qwiic), ≈10 cm | backpack J5 → sensor board. Cheap "JST-SH" cables can be wired reversed (`SCL is held low`) |
+| The existing LinQ wall cable (4 wires: +5 V, GND, D+, D−) | into the backpack's J1 push-in terminal: 1 = B (LinQ D−), 2 = A (LinQ D+), 3 = GND, 4 = +5 V (0.14–0.5 mm²) |
 
 | Folder | Contents | Status |
 |---|---|---|
-| `firmware/` | ESPHome packages + example device config | UI, sensor, HA control and bus monitor running on the prototype; backpack package validated + compiled, untested on hardware |
-| `hardware/kicad/` | `gen_netlist.py` (parts + nets), `build_pcb.py` (placement), `route.py` (Freerouting + GND planes) → `backpack/backpack-routed.kicad_pcb`, satellite board, BOMs | v0.3: placed + autorouted, DRC 0 errors; needs a human review, not yet built |
+| `firmware/` | ESPHome packages + example device config | UI, sensor, HA control and bus monitor running; backpack + STCC4 packages desk-tested on the v0.3 boards; Master mode not yet written |
+| `hardware/kicad/` | `gen_netlist.py` (parts + nets), `build_pcb.py` (placement), `route.py` (Freerouting + GND planes) → `backpack/backpack-routed.kicad_pcb`, satellite board, BOMs | v0.3: built, desk test passed (I2C 0x15/0x20/0x44/0x64, SHT45 + STCC4 readings) |
 | `hardware/renders/` | copper renders of the routed boards | |
-| `hardware/fab/<board>/` | PCBWay order files: `-gerbers.zip`, `-bom.csv`, `-centroid.csv` (made by `kicad/fab.py`); the satellite has `with-co2/` and `without-co2/` | v0.3, not yet built |
+| `hardware/fab/<board>/` | PCBWay order files: `-gerbers.zip`, `-bom.csv`, `-centroid.csv` (made by `kicad/fab.py`); the satellite has `with-co2/` and `without-co2/` | v0.3, built |
 | `hardware/enclosure/front_view.py` | front-view drawing (SVG/PNG) computed from the `.scad` parameters | |
-| `hardware/enclosure/adapter_ring.scad` (+ `.stl`/`.3mf`) | parametric wall adapter (60 mm flush box) with a vented SHT45 pocket | v2: housing sunk into the box, test print pending |
+| `hardware/enclosure/adapter_ring.scad` (+ `.stl`/`.3mf`) | parametric wall adapter (60 mm flush box) with a vented SHT45 pocket | v2 dry-fit OK with the MaTouch; v2.1 adds slots for the box's screw bosses and a protected sensor-cable path (not yet printed) |
 
-Background in `docs/`:
+Documentation in `docs/`:
+- [`installation.md`](docs/installation.md): desk test, wiring (LinQ D+/D− → A/B), wall installation, cable pitfalls, troubleshooting.
 - [`rs485-bus.md`](docs/rs485-bus.md): the sniffed Qube ↔ LinQ bus (38 400 8N1 Modbus RTU, register map).
 - [`backpack-pcb-spec.md`](docs/backpack-pcb-spec.md): backpack schematic spec, BOM, depth budget, open items.
 
@@ -94,7 +97,10 @@ screen cannot push the device into the wall, and only the front ring stands prou
 clearance bore, so the turning/pressing part runs free. The SHT45 satellite (10 × 18 mm) lies flat in a slim
 ledge 1 mm under the ring (30 × 7.7 mm, 14 mm off the wall, so 3.3 mm behind the screen face): parts down over
 floor vents, air leaves through a front slot. It slides in from the wall side before the adapter is screwed on
-(front edge in a groove, far end on a rail, plug end free); the cable runs up a wall-side groove to the collar.
+(front edge in a groove, far end on a rail, plug end free); the cable runs in a 5.5 × 2.2 mm groove on the wall
+side of the plate and continues, round a 45° ramp, in a 0.8 mm channel down the outside of the collar, so it is
+not pinched between the box rim and the plate (v2.1). Four full-length 10 mm slots in the collar (12, 3, 6 and
+9 o'clock, `lug_*` parameters) clear the plastic bosses around the box's screw inserts (v2.1).
 The Adafruit SHT45 breakout (25.4 × 17.8 mm) does not fit the ledge. The tabs sit between the cardinal points, so the USB-C plug clears them in any of the
 four display rotations (0, 90, 180, 270°). The box screws (60 mm spacing) clear the Ø55 collar.
 
