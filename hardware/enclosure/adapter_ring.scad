@@ -45,6 +45,10 @@ screw_spacing  = 60;     // box screw lugs, centre to centre (horizontal)
 screw_d        = 3.6;    // slot width for the box screws
 screw_head_d   = 7;
 screw_slot_len = 6;      // vertical slots: small height adjustment
+lug_count      = 4;      // plastic bosses around the box's screw inserts stick out of the box wall
+lug_angle      = 0;      // first boss at 3 o'clock; the others every 360/lug_count (12, 9, 6 o'clock)
+lug_slot_w     = 10;     // slot width through the collar (2026-12-02: the bosses hit the collar)
+lug_reach      = 4.5;    // how far a boss sticks out of the box wall; > (box_d - matouch_back_d) / 2 hits the MaTouch itself
 
 /* [Plate] */
 plate_t        = 3;      // part of back_insert: the housing passes through the plate
@@ -135,6 +139,14 @@ module screw_slots() {
         }
 }
 
+// full-length slots through the collar for the box's screw-insert bosses, open at the wall end
+module lug_slots() {
+    for (i = [0 : lug_count - 1])
+        rotate([0, 0, lug_angle + i * 360 / lug_count])
+            translate([0, -lug_slot_w / 2, -collar_depth - stop_t - 1])
+                cube([collar_d / 2 + 1, lug_slot_w, collar_depth + stop_t + 1]);
+}
+
 module bore() {
     // clearance bore for the moving part, through the plate down to the grip zone
     translate([0, 0, grip_top]) cylinder(d = free_d, h = plate_t - grip_top + 1);
@@ -184,6 +196,7 @@ module adapter() {
             }
         }
         bore();
+        lug_slots();
         screw_slots();
         sensor_pocket();
     }
@@ -197,6 +210,8 @@ if (!collar_fits) echo("WARNING: collar skipped: housing + collar wall does not 
 if (screw_spacing / 2 - screw_d / 2 < collar_d / 2) echo("WARNING: box screws hit the collar");
 if (screw_spacing / 2 - screw_head_d / 2 < free_d / 2)
     echo("WARNING: box screw heads overlap the housing hole: use countersunk screws below the housing, or a smaller matouch_back_d");
+if (lug_reach > (box_d - matouch_back_d) / 2) echo("WARNING: the box's screw bosses reach the MaTouch housing itself; slots do not help");
+if (lug_slot_w / 2 > collar_d / 2 * sin(stop_angle) - stop_w / 2) echo("WARNING: lug slots cut into the stop tabs");
 if (ledge_depth > plate_t + ring_gap + 11.3) echo("WARNING: the ledge sticks out past the screen");
 if (pocket_z + groove_in - sat_d < 0) echo("WARNING: satellite deeper than the ledge pocket");
 if (groove_in + 0.2 > front_wall - 0.6) echo("WARNING: board groove leaves less than 0.6 mm front skin");
