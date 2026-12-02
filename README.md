@@ -5,7 +5,7 @@ a Makerfabs MaTouch ESP32-S3 Rotary 2.1" running ESPHome, an SHT45 room sensor (
 and an RS485 link to the Qube on the existing LinQ wall cable.
 
 > **Work in progress.** The v0.3 backpack and sensor boards are built and passed a desk test (2026-11-29); the
-> first wall installation is under way. Master mode (replacing the LinQ on the bus) is not written yet.
+> first wall installation is under way. Master mode (replacing the LinQ on the bus) is written and compiles, but has not run on a Qube yet.
 > Read [`docs/installation.md`](docs/installation.md) before you order or build anything: it lists the cable
 > pitfalls found so far.
 
@@ -27,7 +27,7 @@ say what this is compatible with.
 
 | Folder | Contents | Status |
 |---|---|---|
-| `firmware/` | ESPHome packages + example device config | UI, sensor, HA control and bus monitor running; backpack + STCC4 packages desk-tested on the v0.3 boards; Master mode not yet written |
+| `firmware/` | ESPHome packages + example device config | UI, sensor, HA control and bus monitor running; backpack + STCC4 packages desk-tested on the v0.3 boards; Master mode (`control_qube_master`) written, not yet tested on the bus |
 | `hardware/kicad/` | `gen_netlist.py` (parts + nets), `build_pcb.py` (placement), `route.py` (Freerouting + GND planes) → `backpack/backpack-routed.kicad_pcb`, satellite board, BOMs | v0.3: built, desk test passed (I2C 0x15/0x20/0x44/0x64, SHT45 + STCC4 readings) |
 | `hardware/renders/` | copper renders of the routed boards | |
 | `hardware/fab/<board>/` | PCBWay order files: `-gerbers.zip`, `-bom.csv`, `-centroid.csv` (made by `kicad/fab.py`); the satellite has `with-co2/` and `without-co2/` | v0.3, built |
@@ -47,17 +47,18 @@ Documentation in `docs/`:
 |---|---|
 | `board_matouch_rotary_21` | display (ST7701S over mipi_rgb), backlight, knob, button, CST826 touch, I2C, Wi-Fi/API/OTA |
 | `sensor_sht45` | SHT45 temperature/humidity with `temp_offset` |
-| `ha_thermostat` | mirrors the HA climate entity, outside/flow temperature and heat pump status; scripts that set the target / heating mode |
+| `ha_info` | outside/flow temperature and heat pump status from HA for the info page (read only) |
+| `control_ha` | **control option 1:** HA's climate entity is the thermostat, the knob is its remote (mirrors target/mode/action, sets them through HA actions) |
+| `control_qube_master` | **control option 2:** the knob is the thermostat (ESPHome thermostat on the SHT45, own climate entity in HA) and, in bus mode Master, drives the Qube over RS485: "Direct demand" (coil 67, no Qube setting needed) or "LinQ emulation" (room temperature/setpoint/humidity + coil 19). Needs the backpack. See [`docs/master-mode.md`](docs/master-mode.md) |
 | `ui_nest` | home (orange while heating, tick ring, setpoint), menu, info page, dimming; turn + **press to confirm**, no press within 10 s = cancelled |
 | `rs485_monitor` | listen-only UART on GPIO44 (38 400 8N1), hex log, "RS485 bus traffic" sensor |
 | `backpack_v1` | only with the backpack PCB: TCA9554 switches for TX, termination and bias; "RS485 bus mode" Monitor/Master with a lock-out while another master is active |
 | `sensor_stcc4` | only with the optional STCC4 on the satellite: CO2 every 60 s, compensated with the SHT45 values. **Needs ESPHome ≥ 2026.10** (which needs Python ≥ 3.12) |
 
-In Home Assistant, enable **"Allow the device to perform Home Assistant actions"** in the ESPHome
-integration options of the device, or the knob cannot change the thermostat.
-
-Master mode (the MaTouch writing room temperature and demand to the Qube like the LinQ, so heating works
-without HA) is the next firmware step. It needs the backpack and "LinQ room" enabled on the Qube.
+Use exactly one control package. With `control_ha`, enable **"Allow the device to perform Home Assistant
+actions"** in the ESPHome integration options of the device, or the knob cannot change the thermostat.
+With `control_qube_master`, heating keeps working without HA or Wi-Fi; the bus mode starts in Monitor (dry
+run) until you switch it to Master.
 
 ## Hardware
 

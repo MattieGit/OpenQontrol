@@ -22,7 +22,13 @@ substitutions:
 packages:
   board: !include packages/board_matouch_rotary_21.yaml
   sensor: !include packages/sensor_sht45.yaml
-  ha: !include packages/ha_thermostat.yaml
+  info: !include packages/ha_info.yaml
+  # Control: exactly ONE of these two.
+  #   control_ha          - HA's climate entity is the thermostat, the knob is its remote
+  #   control_qube_master - the knob is the thermostat and drives the Qube over RS485
+  #                         (needs the backpack package; see the package header)
+  control: !include packages/control_ha.yaml
+  # control: !include packages/control_qube_master.yaml
   ui: !include packages/ui_nest.yaml
   bus: !include packages/rs485_monitor.yaml
   # Only with the backpack PCB (TCA9554 expander + THVD1406):
@@ -39,6 +45,7 @@ packages:
 #     files:
 #       - firmware/packages/board_matouch_rotary_21.yaml
 #       - firmware/packages/sensor_sht45.yaml
-#       - firmware/packages/ha_thermostat.yaml
+#       - firmware/packages/ha_info.yaml
+#       - firmware/packages/control_ha.yaml
 #       - firmware/packages/ui_nest.yaml
 #       - firmware/packages/rs485_monitor.yaml

@@ -7,9 +7,9 @@
 # allows it, so it is safe next to an existing LinQ.
 #
 # Bus mode "Master" only opens TX when no other master has been heard for
-# 60 s (bus_last_traffic from rs485_monitor). The Modbus master logic itself
-# (writing room temperature/demand like the LinQ) is not part of this version:
-# for now Master mode only prepares the hardware.
+# 60 s (bus_last_traffic from rs485_monitor). What is written in Master mode
+# comes from the control_qube_master package; with control_ha, Master mode
+# only opens the hardware and nothing is sent.
 # Needs: rs485_monitor.
 
 pca9554:
@@ -94,8 +94,8 @@ interval:
             if (tx) id(bp_tx_enable).turn_on(); else id(bp_tx_enable).turn_off();
             if (tx) id(bp_led).turn_on(); else id(bp_led).turn_off();
           }
-          // NOTE for the future master logic: it must not count its own requests
-          // as foreign traffic in bus_last_traffic, or it blocks itself.
+          // Our own requests and their replies are kept out of bus_last_traffic
+          // by rs485_monitor (bus_own_until), so Master mode cannot block itself.
           const char *st = !master ? "monitor" : foreign ? "blocked: other master on the bus" : "master (TX enabled)";
           if (id(bus_state).state != st) {
             id(bus_state).publish_state(st);

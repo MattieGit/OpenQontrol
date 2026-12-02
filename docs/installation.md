@@ -101,10 +101,10 @@ clones). Support the board while you press. Twist stranded wire tightly (or tin 
   actions"** in its options, or the knob cannot change the thermostat.
 - The entity IDs get the area as a prefix if the device is assigned to an area when it is added; check
   automations and dashboards that used an earlier prototype's entities.
-- The bus starts in **Monitor** mode (listen only). Master mode, in which the knob writes room temperature and
-  demand to the Qube like the LinQ did, is not written yet. Until then, leave **"LinQ room" disabled** on the
-  Qube, so it heats on its own weather curve and ignores the room-temperature register; with the LinQ gone
-  nothing writes to the bus.
+- The bus starts in **Monitor** mode (listen only). With the `control_ha` package the knob never writes to
+  the bus; leave **"LinQ room" disabled** on the Qube, so it ignores the room-temperature register.
+- To let the knob drive the Qube itself, flash `control_qube_master` instead of `control_ha` and follow
+  [`master-mode.md`](master-mode.md) *(not yet verified on a Qube)*.
 
 ## 5. Troubleshooting
 

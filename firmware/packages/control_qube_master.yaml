@@ -1,0 +1,292 @@
+# Control package "Qube master": the knob is the thermostat itself and, in
+# bus mode "Master", tells the Qube to heat over the RS485 bus (Modbus RTU,
+# 38400 8N1, Qube = slave ${qube_slave}). Works without Home Assistant; HA gets
+# the knob's own climate entity ("Thermostat").
+# Use either this package or control_ha, never both.
+# Needs: board_matouch_rotary_21, sensor_sht45 (room_temp, room_humidity),
+#        rs485_monitor, backpack_v1 (TX gate + "RS485 bus mode"), ui_nest.
+#
+# Thermostat: ESPHome's thermostat climate on the SHT45, heat only. Heat starts
+# ${heat_deadband} K below the target and stops ${heat_overrun} K above it, with
+# at least 5 min run / 5 min off (same 0.3/0.3 K band as the Qube HA
+# integration's thermostat).
+#
+# "RS485 bus mode" (backpack_v1):
+#   Monitor = dry run. The thermostat runs and "Qube control" shows what it
+#             would send; nothing is written.
+#   Master  = writes, as long as no other master (a LinQ) was heard for 60 s.
+#
+# "Qube master protocol":
+#   Direct demand  - writes the Modbus demand coil 67 (switch.qube_modbus_demand
+#                    in the HA integration): coil 22 (summer/winter) = 0 just
+#                    before each heat start, then coil 67, repeated every 10 s;
+#                    room temperature to holding 160 (information only).
+#                    No setting on the Qube needed. Home Assistant's own Qube
+#                    thermostat (climate.qube_thermostat) must be OFF, or both
+#                    write coil 67; "Qube control" reports the conflict.
+#   LinQ emulation - writes what the LinQ wrote, every ~2 s: room temperature
+#                    (f32 160), room setpoint (f32 223), room humidity
+#                    (f32 221) and heat demand (coil 19). For a Qube with
+#                    "LinQ room" enabled in the installer menu. UNTESTED: the
+#                    first install runs with LinQ room disabled.
+#
+# Fail-safe: no room temperature (sensor error) = demand off. Leaving Master
+# mode or switching protocol sends "demand off" on the coil that is no longer
+# written. If the knob loses power, the Qube keeps the last coil value: with
+# demand on it keeps heating on its weather curve (warm, not cold).
+#
+# Frames: FC15 (one coil) and FC16 (float32, big-endian word order ABCD), the
+# function codes the LinQ itself used on this bus. One request at a time, at
+# most one per 0.5 s; the reply is checked by rs485_monitor.
+
+substitutions:
+  qube_slave: "1"
+  heat_deadband: "0.3"
+  heat_overrun: "0.3"
+  climate_entity: climate.qube_thermostat   # only to detect a double thermostat
+
+globals:
+  # last time each job was sent: 0 coil22, 1 demand coil, 2 room temp,
+  # 3 setpoint, 4 humidity
+  - id: qm_sent
+    type: std::array<uint32_t, 5>
+    initial_value: "std::array<uint32_t, 5>{}"
+  - id: qm_demand_sent   # -1 unknown, 0/1 last demand value written
+    type: int
+    initial_value: "-1"
+  - id: qm_writes
+    type: uint32_t
+    initial_value: "0"
+
+select:
+  - platform: template
+    id: qm_protocol
+    name: "Qube master protocol"
+    entity_category: config
+    icon: mdi:protocol
+    options:
+      - Direct demand
+      - LinQ emulation
+    initial_option: Direct demand
+    optimistic: true
+    restore_value: true
+    on_value:
+      - lambda: |-
+          // Release the demand coil of the protocol that is no longer used.
+          if (id(bp_tx_enable).state)
+            id(qm_write_coil).execute(x == "Direct demand" ? 19 : 67, false);
+          id(qm_demand_sent) = -1;
+          id(qm_sent).fill(0);
+  - id: !extend bus_mode
+    on_value:
+      - lambda: |-
+          // Leaving Master: switch demand off while TX is still open (the
+          // backpack closes it on its next 1 s tick).
+          if (x != "Master" && id(bp_tx_enable).state) {
+            const bool direct = id(qm_protocol).current_option() == std::string("Direct demand");
+            id(qm_write_coil).execute(direct ? 67 : 19, false);
+          }
+          id(qm_demand_sent) = -1;
+          id(qm_sent).fill(0);
+
+script:
+  # Raw Modbus RTU writes. Callers check bp_tx_enable first.
+  - id: qm_write_coil
+    mode: queued
+    parameters:
+      addr: int
+      value: bool
+    then:
+      - lambda: |-
+          std::vector<uint8_t> f = {(uint8_t) ${qube_slave}, 0x0F,
+              (uint8_t) (addr >> 8), (uint8_t) (addr & 0xFF), 0x00, 0x01, 0x01,
+              (uint8_t) (value ? 1 : 0)};
+          uint16_t crc = 0xFFFF;
+          for (uint8_t b : f) { crc ^= b; for (int i = 0; i < 8; i++) crc = (crc & 1) ? (crc >> 1) ^ 0xA001 : crc >> 1; }
+          f.push_back(crc & 0xFF); f.push_back(crc >> 8);
+          id(bus_last_fc) = 0x0F;
+          id(bus_own_until) = millis() + 150;
+          id(linq_bus).write_array(f.data(), f.size());
+          id(qm_writes)++;
+          ESP_LOGD("qube_master", "write coil %d = %d", addr, value ? 1 : 0);
+      - delay: 200ms   # queued: the next request waits for this one's reply
+  - id: qm_write_f32
+    mode: queued
+    parameters:
+      addr: int
+      value: float
+    then:
+      - lambda: |-
+          uint32_t u; memcpy(&u, &value, 4);
+          std::vector<uint8_t> f = {(uint8_t) ${qube_slave}, 0x10,
+              (uint8_t) (addr >> 8), (uint8_t) (addr & 0xFF), 0x00, 0x02, 0x04,
+              (uint8_t) (u >> 24), (uint8_t) (u >> 16), (uint8_t) (u >> 8), (uint8_t) u};
+          uint16_t crc = 0xFFFF;
+          for (uint8_t b : f) { crc ^= b; for (int i = 0; i < 8; i++) crc = (crc & 1) ? (crc >> 1) ^ 0xA001 : crc >> 1; }
+          f.push_back(crc & 0xFF); f.push_back(crc >> 8);
+          id(bus_last_fc) = 0x10;
+          id(bus_own_until) = millis() + 150;
+          id(linq_bus).write_array(f.data(), f.size());
+          id(qm_writes)++;
+          ESP_LOGD("qube_master", "write f32 %d = %.2f", addr, value);
+      - delay: 200ms
+
+  # The UI's control interface (same ids as control_ha).
+  - id: apply_target
+    then:
+      - climate.control:
+          id: knob_climate
+          target_temperature: !lambda "return id(pending_target);"
+  - id: set_heating
+    parameters:
+      heat_on: bool
+    then:
+      - climate.control:
+          id: knob_climate
+          mode: !lambda "return heat_on ? climate::CLIMATE_MODE_HEAT : climate::CLIMATE_MODE_OFF;"
+  - id: publish_ctl
+    then:
+      - lambda: |-
+          auto *c = id(knob_climate);
+          const bool off = c->mode == climate::CLIMATE_MODE_OFF;
+          id(ctl_target).publish_state(c->target_temperature);
+          id(ctl_mode).publish_state(off ? "off" : "heat");
+          id(ctl_action).publish_state(off ? "off"
+              : c->action == climate::CLIMATE_ACTION_HEATING ? "heating" : "idle");
+      - component.update: round_display
+
+climate:
+  - platform: thermostat
+    id: knob_climate
+    name: "Thermostat"
+    icon: mdi:thermostat
+    sensor: room_temp
+    humidity_sensor: room_humidity
+    heat_deadband: ${heat_deadband}
+    heat_overrun: ${heat_overrun}
+    min_heating_run_time: 300s
+    min_heating_off_time: 300s
+    min_idle_time: 30s
+    visual:
+      min_temperature: 15
+      max_temperature: 25
+      temperature_step:
+        target_temperature: 0.5
+        current_temperature: 0.1
+    default_preset: Home
+    preset:
+      - name: Home
+        default_target_temperature_low: 20.5
+        mode: HEAT
+    heat_action:
+      - script.execute: publish_ctl
+    idle_action:
+      - script.execute: publish_ctl
+    on_state:
+      - script.execute: publish_ctl
+
+sensor:
+  - platform: template
+    id: ctl_target
+    internal: true
+    update_interval: never
+  - platform: template
+    name: "RS485 Modbus writes"
+    entity_category: diagnostic
+    icon: mdi:counter
+    state_class: total_increasing
+    accuracy_decimals: 0
+    update_interval: 60s
+    lambda: "return id(qm_writes);"
+  - platform: template
+    name: "RS485 Modbus exceptions"
+    entity_category: diagnostic
+    icon: mdi:alert-circle-outline
+    state_class: total_increasing
+    accuracy_decimals: 0
+    update_interval: 60s
+    lambda: "return id(bus_exceptions);"
+
+text_sensor:
+  - platform: template
+    id: ctl_mode
+    internal: true
+    update_interval: never
+  - platform: template
+    id: ctl_action
+    internal: true
+    update_interval: never
+  - platform: homeassistant
+    id: ha_climate_mode
+    entity_id: ${climate_entity}
+  - platform: template
+    id: qm_status
+    name: "Qube control"
+    entity_category: diagnostic
+    icon: mdi:heat-pump-outline
+    update_interval: never
+
+binary_sensor:
+  - platform: template
+    name: "Qube responding"
+    entity_category: diagnostic
+    device_class: connectivity
+    lambda: |-
+      // Only meaningful while writing: a reply to our own request in the last 30 s.
+      return id(bus_last_reply) != 0 && millis() - id(bus_last_reply) < 30000;
+
+interval:
+  - interval: 500ms
+    then:
+      - lambda: |-
+          const uint32_t now = millis();
+          auto *c = id(knob_climate);
+          const bool direct = id(qm_protocol).current_option() == std::string("Direct demand");
+          const bool master = id(bus_mode).current_option() == std::string("Master");
+          const float room = id(room_temp).state;
+          const bool room_ok = id(room_temp).has_state() && !std::isnan(room);
+          const bool demand = room_ok && c->mode != climate::CLIMATE_MODE_OFF
+                              && c->action == climate::CLIMATE_ACTION_HEATING;
+          const bool ha_conflict = direct && id(ha_climate_mode).has_state()
+              && id(ha_climate_mode).state != "off"
+              && id(ha_climate_mode).state != "unavailable" && id(ha_climate_mode).state != "unknown";
+
+          // Status text (published on change only).
+          std::string st;
+          if (!room_ok) st = "room sensor failed: demand off";
+          else if (!master) st = std::string("dry run: would send demand ") + (demand ? "ON" : "off");
+          else if (!id(bp_tx_enable).state) st = "blocked: other master on the bus";
+          else if (ha_conflict) st = std::string("conflict: HA thermostat is on; demand ") + (demand ? "ON" : "off");
+          else st = std::string(direct ? "direct" : "LinQ") + ": demand " + (demand ? "ON" : "off");
+          if (!id(qm_status).has_state() || id(qm_status).state != st) {
+            id(qm_status).publish_state(st);
+            if (ha_conflict && master) ESP_LOGW("qube_master", "climate %s is not off: it writes coil 67 too", "${climate_entity}");
+          }
+
+          // Writing: only with TX open and no request in flight; one job per tick.
+          if (!id(bp_tx_enable).state || now < id(bus_own_until)) return;
+          auto &sent = id(qm_sent);
+          auto due = [&](int job, uint32_t period) { return sent[job] == 0 || now - sent[job] >= period; };
+          const int d = demand ? 1 : 0;
+          const bool changed = id(qm_demand_sent) != d;
+
+          if (direct) {
+            if (changed && demand && due(0, 2000)) {        // winter mode right before heat starts
+              id(qm_write_coil).execute(22, false); sent[0] = now; return;
+            }
+            if (changed || due(1, 10000)) {
+              id(qm_write_coil).execute(67, demand); sent[1] = now; id(qm_demand_sent) = d; return;
+            }
+            if (room_ok && due(2, 10000)) { id(qm_write_f32).execute(160, room); sent[2] = now; return; }
+          } else {
+            if (changed || due(1, 2000)) {
+              id(qm_write_coil).execute(19, demand); sent[1] = now; id(qm_demand_sent) = d; return;
+            }
+            if (room_ok && due(2, 2000)) { id(qm_write_f32).execute(160, room); sent[2] = now; return; }
+            if (due(3, 2000) && !std::isnan(c->target_temperature)) {
+              id(qm_write_f32).execute(223, c->target_temperature); sent[3] = now; return;
+            }
+            if (due(4, 2000) && id(room_humidity).has_state() && !std::isnan(id(room_humidity).state)) {
+              id(qm_write_f32).execute(221, id(room_humidity).state); sent[4] = now; return;
+            }
+          }

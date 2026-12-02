@@ -1,0 +1,20 @@
+# Heat pump values for the info page, mirrored from Home Assistant (read only).
+# Used with either control package.
+
+substitutions:
+  outside_temp_entity: sensor.qube_temp_outside
+  supply_temp_entity: sensor.qube_temp_supply
+  hp_status_entity: sensor.qube_status_heatpump
+
+sensor:
+  - platform: homeassistant
+    id: outside_temp
+    entity_id: ${outside_temp_entity}
+  - platform: homeassistant
+    id: supply_temp
+    entity_id: ${supply_temp_entity}
+
+text_sensor:
+  - platform: homeassistant
+    id: hp_status
+    entity_id: ${hp_status_entity}

@@ -3,7 +3,9 @@
 # pending setpoint that a PRESS confirms (no press within 10 s = cancelled,
 # so a bump never changes the heating). Press without a pending change = menu.
 # Touch: wake / flip between home and info; taps never change the setpoint.
-# Needs: board_matouch_rotary_21, sensor_sht45, ha_thermostat.
+# Needs: board_matouch_rotary_21, sensor_sht45, ha_info and ONE control package
+# (control_ha or control_qube_master): both provide ctl_target, ctl_mode,
+# ctl_action and the scripts apply_target / set_heating.
 
 display:
   - id: !extend round_display
@@ -16,10 +18,10 @@ display:
         for (char *p = out; *p; p++) if (*p == '.') *p = ',';
       };
       const bool online = api::global_api_server != nullptr && api::global_api_server->is_connected();
-      const bool off = id(ha_mode).has_state() && id(ha_mode).state == "off";
-      const bool heating = !off && id(ha_action).has_state() && id(ha_action).state == "heating";
+      const bool off = id(ctl_mode).has_state() && id(ctl_mode).state == "off";
+      const bool heating = !off && id(ctl_action).has_state() && id(ctl_action).state == "heating";
       const float room = id(room_temp).has_state() ? id(room_temp).state : NAN;
-      float target = id(ha_target).has_state() ? id(ha_target).state : NAN;
+      float target = id(ctl_target).has_state() ? id(ctl_target).state : NAN;
       // Show the knob value while it is pending, and right after sending it
       // until HA reports it back.
       if (id(pending) || (now < id(sent_until) && fabsf(target - id(pending_target)) > 0.01f))
@@ -244,9 +246,9 @@ script:
           id(wake).execute();
           if (was_dimmed) return;
           if (id(ui_page) == 0) {
-            if (id(ha_mode).has_state() && id(ha_mode).state == "off") return;
+            if (id(ctl_mode).has_state() && id(ctl_mode).state == "off") return;
             const float base = id(pending) ? id(pending_target)
-                             : (id(ha_target).has_state() ? id(ha_target).state : NAN);
+                             : (id(ctl_target).has_state() ? id(ctl_target).state : NAN);
             if (std::isnan(base)) return;
             id(pending_target) = std::max(15.0f, std::min(25.0f, base + dir * 0.5f));
             id(pending) = true;
@@ -273,7 +275,7 @@ script:
               break;
             case 1:
               if (id(menu_sel) == 0) {
-                id(set_heating).execute(id(ha_mode).state == "off");
+                id(set_heating).execute(id(ctl_mode).state == "off");
               } else if (id(menu_sel) == 1) {
                 id(ui_page) = 2;
               } else {

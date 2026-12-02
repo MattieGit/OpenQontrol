@@ -1,43 +1,32 @@
-# Values the UI shows, mirrored from Home Assistant.
-# The knob changes the target of ${climate_entity} through HA actions: in HA,
-# enable "Allow the device to perform Home Assistant actions" in the ESPHome
-# integration options for this device.
+# Control package "HA": Home Assistant's climate entity is the thermostat; the
+# knob is a remote for it. The display mirrors ${climate_entity}, and the knob
+# changes it through HA actions: in HA, enable "Allow the device to perform
+# Home Assistant actions" in the ESPHome integration options for this device.
+# Use either this package or control_qube_master, never both.
 
 substitutions:
   climate_entity: climate.qube_thermostat
-  outside_temp_entity: sensor.qube_temp_outside
-  supply_temp_entity: sensor.qube_temp_supply
-  hp_status_entity: sensor.qube_status_heatpump
 
 sensor:
   - platform: homeassistant
-    id: ha_target
+    id: ctl_target
     entity_id: ${climate_entity}
     attribute: temperature
     on_value:
       - component.update: round_display
-  - platform: homeassistant
-    id: outside_temp
-    entity_id: ${outside_temp_entity}
-  - platform: homeassistant
-    id: supply_temp
-    entity_id: ${supply_temp_entity}
 
 text_sensor:
   - platform: homeassistant
-    id: ha_mode
+    id: ctl_mode
     entity_id: ${climate_entity}
     on_value:
       - component.update: round_display
   - platform: homeassistant
-    id: ha_action
+    id: ctl_action
     entity_id: ${climate_entity}
     attribute: hvac_action
     on_value:
       - component.update: round_display
-  - platform: homeassistant
-    id: hp_status
-    entity_id: ${hp_status_entity}
 
 script:
   - id: apply_target

@@ -1,7 +1,11 @@
 # RS485 bus monitor (listen only) on the MaTouch UART port J2: RX = GPIO44.
 # Qube <-> LinQ bus: 38400 8N1 Modbus RTU, LinQ = master, Qube = slave 1.
-# Every frame is logged as hex. "RS485 last traffic" tells whether another
-# master (a LinQ) is active; the backpack package uses it to block TX.
+# Every frame is logged as hex. bus_last_traffic tells whether another master
+# (a LinQ) is active; the backpack package uses it to block TX. Frames that
+# arrive within 150 ms of our own request (bus_own_until, set by
+# control_qube_master) are the Qube's replies to us: they are checked
+# (bus_last_reply / bus_exceptions) and do NOT count as foreign traffic.
+# TX = GPIO43: only reaches the bus through the backpack's TX gate.
 #
 # Prototype with a 5 V MAX13487E module: RO -> 10k/15k divider -> GPIO44, DI and
 # EN tied to 5 V, onboard 120 R removed. If you see only 7F/7E bytes, swap A/B
@@ -12,6 +16,7 @@ substitutions:
 
 uart:
   id: linq_bus
+  tx_pin: GPIO43
   rx_pin:
     number: GPIO44
     inverted: ${rs485_rx_inverted}
@@ -29,11 +34,32 @@ uart:
     sequence:
       - lambda: |-
           UARTDebug::log_hex(direction, bytes, ' ');
-          // Any frame addressed to slave 1 counts as bus traffic.
-          if (bytes.size() >= 4 && bytes[0] == 0x01) id(bus_last_traffic) = millis();
+          if (bytes.size() < 4 || bytes[0] != 0x01) return;   // slave 1 only
+          if (millis() < id(bus_own_until)) {
+            // Reply to our own request (Master mode).
+            if (bytes[1] == id(bus_last_fc)) id(bus_last_reply) = millis();
+            else if (bytes[1] == (id(bus_last_fc) | 0x80)) {
+              id(bus_exceptions)++;
+              ESP_LOGW("rs485", "Modbus exception %d on FC %d", bytes.size() > 2 ? bytes[2] : 0, id(bus_last_fc));
+            }
+          } else {
+            id(bus_last_traffic) = millis();   // someone else's request or reply
+          }
 
 globals:
   - id: bus_last_traffic
+    type: uint32_t
+    initial_value: "0"
+  - id: bus_own_until      # end of the reply window of our own last request
+    type: uint32_t
+    initial_value: "0"
+  - id: bus_last_fc        # function code of our own last request
+    type: uint8_t
+    initial_value: "0"
+  - id: bus_last_reply     # last valid reply to our own request
+    type: uint32_t
+    initial_value: "0"
+  - id: bus_exceptions
     type: uint32_t
     initial_value: "0"
 
