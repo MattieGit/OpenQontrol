@@ -105,7 +105,10 @@ not pinched between the box rim and the plate (v2.1). Four full-length 10 mm slo
 into four fingers, so from v2.2 the stop tabs are 2.4 mm thick and 8 mm wide (were 1.2 x 5 mm, they bent when
 the display was pressed in) and the collar wall is 2.0 mm (was 1.6).
 The Adafruit SHT45 breakout (25.4 × 17.8 mm) does not fit the ledge. The tabs sit between the cardinal points, so the USB-C plug clears them in any of the
-four display rotations (0, 90, 180, 270°). The box screws (60 mm spacing) clear the Ø55 collar.
+four display rotations (0, 90, 180, 270°). The box screws (60 mm spacing) clear the Ø55 collar. v2.3 (2026-12-02): the open fingers splayed and the display sat loose, so the slots now stop at
+`lug_depth` (19 mm; the bosses end above that) and a closed 4.5 mm ring ties the collar together at the back, round
+notches let a box screw that pokes out of its boss pass the ring; collar wall 3 mm (Ø58), stop tabs 3.5 x 14 mm.
+Set `lug_depth` past the collar end for boxes whose bosses run the full depth (no ring then).
 
 ## Licence
 

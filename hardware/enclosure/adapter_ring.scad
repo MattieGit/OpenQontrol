@@ -49,6 +49,9 @@ lug_count      = 4;      // plastic bosses around the box's screw inserts stick 
 lug_angle      = 0;      // first boss at 3 o'clock; the others every 360/lug_count (12, 9, 6 o'clock)
 lug_slot_w     = 10;     // slot width through the collar (2026-12-02: the bosses hit the collar)
 lug_reach      = 4.5;    // how far a boss sticks out of the box wall; > (box_d - matouch_back_d) / 2 hits the MaTouch itself
+lug_depth      = 19;     // how deep the bosses run from the wall face; the slots stop here and a closed ring
+                         // ties the collar fingers together below it (v2.3, 2026-12-02: the open fingers splayed
+                         // and the display sat loose). Set >= collar depth + stop_t for slots open at the end (no ring).
 
 /* [Plate] */
 plate_t        = 3;      // part of back_insert: the housing passes through the plate
@@ -56,11 +59,11 @@ fit_clearance  = 0.3;    // radial clearance around the back housing in the grip
 free_clearance = 1.0;    // radial clearance around the turning/pressing part (plate hole + front of the collar)
 grip_len       = 6;      // only this last part of the fixed back is held
 lead_in        = 1.0;    // chamfer from the clearance bore into the grip zone
-collar_t       = 2.0;    // collar wall inside the box (1.6 until v2.1; the lug slots split it into four fingers, 2026-12-02)
+collar_t       = 3.0;    // collar wall inside the box: Ø58 in the 60 mm box (1.6 until v2.1, 2.0 in v2.2)
 stop_count     = 4;      // stop tabs at the inner end of the collar: the fixed back rests on them
-stop_w         = 8;      // 5 until v2.1
+stop_w         = 14;     // 5 until v2.1, 8 in v2.2
 stop_r         = 2;      // how far a tab reaches inward over the back edge
-stop_t         = 2.4;    // 1.2 until v2.1: the tabs bent when the display was pressed in (2026-12-02); stiffness ~ t^3
+stop_t         = 3.5;    // 1.2 until v2.1, 2.4 in v2.2: the tabs bent when the display was pressed in; stiffness ~ t^3
 stop_angle     = 45;     // tabs between the cardinal points: the USB-C plug fits a gap in all four display rotations
 
 /* [Sensor ledge] */
@@ -85,7 +88,8 @@ front_slot_w   = 20;
 front_slot_h   = 1.4;
 cable_groove_w = 5.5;    // JST-SH cable from the plug end to the collar (wall side), then down the outside of the collar
 cable_groove_d = 2.2;    // 2026-12-02: 4 x 1.6 pinched the cable between the box rim and the plate; 0.8 mm skin left
-collar_chan_d  = 0.8;    // channel in the outside of the collar for the same cable (collar wall ~1.7 mm there)
+collar_chan_d  = 1.6;    // channel in the outside of the collar for the same cable (0.8 until v2.2; the thicker
+                         // collar leaves only 1 mm to the box wall, so the channel is deeper)
 web_w          = 20;     // web between the plate and the ledge (behind the ring)
 web_fillet     = 3;
 
@@ -144,8 +148,16 @@ module screw_slots() {
 module lug_slots() {
     for (i = [0 : lug_count - 1])
         rotate([0, 0, lug_angle + i * 360 / lug_count])
-            translate([0, -lug_slot_w / 2, -collar_depth - stop_t - 1])
-                cube([collar_d / 2 + 1, lug_slot_w, collar_depth + stop_t + 1]);
+            translate([0, -lug_slot_w / 2, -min(lug_depth, collar_depth + stop_t + 1)])
+                cube([collar_d / 2 + 1, lug_slot_w, min(lug_depth, collar_depth + stop_t + 1)]);
+}
+
+// round notches for the box screws below the boss slots: a screw that pokes out of its boss
+// must not hit the closed ring (the Ø58 collar reaches 0.8 mm past the screw line)
+module screw_clearance() {
+    for (s = [-1, 1])
+        translate([s * screw_spacing / 2, 0, -collar_depth - stop_t - 1])
+            cylinder(d = screw_d + 1, h = collar_depth + stop_t + 1);
 }
 
 module bore() {
@@ -203,6 +215,13 @@ module adapter() {
             // collar into the box (wall side = negative z), with stop tabs at its end
             if (collar_fits && collar_depth > 0) {
                 translate([0, 0, -collar_depth]) cylinder(d = collar_d, h = collar_depth);
+                // closed ring at the level of the stop tabs, outside the housing footprint
+                if (lug_depth < collar_depth + stop_t)
+                    translate([0, 0, -collar_depth - stop_t])
+                        difference() {
+                            cylinder(d = collar_d, h = stop_t);
+                            translate([0, 0, -1]) cylinder(d = hole_d, h = stop_t + 2);
+                        }
                 for (i = [0 : stop_count - 1])
                     rotate([0, 0, stop_angle + i * 360 / stop_count])
                         translate([hole_d / 2 - stop_r, -stop_w / 2, -collar_depth - stop_t])
@@ -211,6 +230,7 @@ module adapter() {
         }
         bore();
         lug_slots();
+        screw_clearance();
         collar_channel();
         screw_slots();
         sensor_pocket();
@@ -222,7 +242,7 @@ if (grip_top - lead_in < neck_pressed - back_insert + switch_travel)
     echo("WARNING: grip_len longer than the fixed back");
 if (grip_top + 1 > neck_pressed) echo("WARNING: grip zone reaches the moving part");
 if (!collar_fits) echo("WARNING: collar skipped: housing + collar wall does not fit the box, so no depth stop");
-if (screw_spacing / 2 - screw_d / 2 < collar_d / 2) echo("WARNING: box screws hit the collar");
+if (screw_spacing / 2 - (screw_d + 1) / 2 - hole_d / 2 < 2) echo("WARNING: the screw notches leave < 2 mm of the back ring");
 if (screw_spacing / 2 - screw_head_d / 2 < free_d / 2)
     echo("WARNING: box screw heads overlap the housing hole: use countersunk screws below the housing, or a smaller matouch_back_d");
 if (lug_reach > (box_d - matouch_back_d) / 2) echo("WARNING: the box's screw bosses reach the MaTouch housing itself; slots do not help");
@@ -231,6 +251,8 @@ if (abs(atan2(cable_x, collar_out_y)) - asin((cable_groove_w / 2) / (collar_d / 
 if (collar_out_y - collar_chan_d - sqrt(pow(free_d / 2, 2) - pow(cable_x, 2)) < 0.6) echo("WARNING: collar cable channel leaves < 0.6 mm wall");
 if (plate_t - cable_groove_d < 0.6) echo("WARNING: plate cable groove leaves < 0.6 mm skin");
 if (lug_slot_w / 2 > collar_d / 2 * sin(stop_angle) - stop_w / 2) echo("WARNING: lug slots cut into the stop tabs");
+if (lug_depth < collar_depth + stop_t && collar_depth + stop_t - lug_depth < 3) echo("WARNING: back ring lower than 3 mm");
+if ((box_d - collar_d) / 2 < 0.8) echo("WARNING: less than 0.8 mm between the collar and the box wall");
 if (ledge_depth > plate_t + ring_gap + 11.3) echo("WARNING: the ledge sticks out past the screen");
 if (pocket_z + groove_in - sat_d < 0) echo("WARNING: satellite deeper than the ledge pocket");
 if (groove_in + 0.2 > front_wall - 0.6) echo("WARNING: board groove leaves less than 0.6 mm front skin");
@@ -239,6 +261,8 @@ if (pocket_x1 > ledge_w / 2 - ledge_wall || pocket_x0 < -ledge_w / 2 + ledge_wal
 echo(str("plate Ø ", plate_d, " mm, bore Ø ", free_d, " / grip Ø ", hole_d, " mm; ledge ", ledge_w, " x ", ledge_h,
          " mm, ", ledge_gap + ledge_h, " mm below the ring, ", ledge_depth, " mm off the wall; ",
          pocket_z + groove_in - sat_d, " mm free behind the board"));
+echo(str("back ring ", lug_depth < collar_depth + stop_t ? collar_depth + stop_t - lug_depth : 0, " mm high below the boss slots (", lug_depth,
+         " mm deep); collar Ø", collar_d, " in the Ø", box_d, " box"));
 echo(str("housing back ", collar_depth, " mm into the box on the stop tabs (collar ", collar_depth + stop_t,
          " mm deep), held over the last ", grip_len, " mm; front ring ", ring_gap, " mm in front of the plate (", ring_gap - switch_travel,
          " mm when pressed), ", plate_t + ring_gap + 11.3, " mm from the wall to the screen"));

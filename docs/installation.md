@@ -35,7 +35,7 @@ Do the whole electrical test on the desk, before anything goes into the wall:
 
 Push the MaTouch's back into the printed ring's collar before you go to the wall. It must go in without force,
 rest on the four stop tabs, and the front must turn and press freely. The tabs must not bend when you press the
-display home: rings before v2.2 had 1.2 mm tabs on a 1.6 mm collar that did; reprint those. A ring that only turns out too tight once
+display home: rings before v2.2 had 1.2 mm tabs on a 1.6 mm collar that did; reprint those. From v2.3 the back of the collar is a closed ring under the boss slots: check that your box's screw bosses end at least 19 mm below the wall face (`lug_depth`). A ring that only turns out too tight once
 it is screwed to the wall, with the cables behind it, is much harder to fix.
 
 Then hold the ring against **your** wall box. Many flush boxes have plastic bosses around their screw inserts
