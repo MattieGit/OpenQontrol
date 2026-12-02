@@ -1,5 +1,12 @@
 # Master mode: the knob drives the Qube *(not yet verified on a Qube)*
 
+> **Known issue (2026-12-02, verified on the first install):** "Direct demand" does not work over RS485.
+> The Qube acknowledges the coil-67 writes, but its RS485 port has its own register/coil map: coil 67
+> over TCP (the HA integration's `modbus_demand`) stays off and the Qube does not heat. Use **LinQ
+> emulation** with "LinQ room" enabled on the Qube (verified: the Qube takes the knob's room
+> temperature and demand and starts the compressor). Measurements on the RS485 port sit in holding
+> registers 14 below the TCP input registers (outside 18, DHW 16, supply 6, return 8).
+
 With the `control_qube_master` package the knob is the thermostat itself (ESPHome thermostat on the SHT45) and,
 in bus mode **Master**, writes heat demand to the Qube over the old LinQ RS485 bus. Heating then keeps working
 without Home Assistant or Wi-Fi. The package compiles (ESPHome 2026.10); it has **not run on a Qube yet**.
@@ -41,7 +48,7 @@ Frames: FC15 (one coil) and FC16 (float32, word order ABCD), one request at a ti
 1. Flash with `control_qube_master` (and `backpack_v1`). Bus mode stays **Monitor**. Set the knob's target
    and check that "Qube control" follows the thermostat (`would send demand ON/off`).
 2. In Home Assistant, set `climate.qube_thermostat` to **off**.
-3. Set "RS485 bus mode" to **Master**. Within a few seconds: "Qube control" = `direct: demand …`,
+3. Set "RS485 bus mode" to **Master** (disabled by default since 2026-12-02, like "RS485 termination", "RS485 bias" and "Qube master protocol": enable it under the device's disabled entities in HA first). Within a few seconds: "Qube control" = `direct: demand …`,
    "Qube responding" = on, exceptions 0. In the Qube integration, `switch.qube_modbus_demand` follows the knob's
    demand (within one poll) and `sensor.qube_modbus_roomtemp` shows the knob's temperature.
 4. Raise the target 1 K above the room: demand on, the heat pump starts (after its own delays). Lower it: demand

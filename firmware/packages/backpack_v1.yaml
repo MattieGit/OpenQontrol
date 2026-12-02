@@ -41,6 +41,7 @@ switch:
     id: bp_termination
     name: "RS485 termination"
     entity_category: config
+    disabled_by_default: true   # technical: HA lists it under disabled entities
     icon: mdi:resistor
     restore_mode: RESTORE_DEFAULT_OFF
     pin:
@@ -53,6 +54,7 @@ switch:
     id: bp_bias
     name: "RS485 bias"
     entity_category: config
+    disabled_by_default: true   # technical: HA lists it under disabled entities
     icon: mdi:resistor
     restore_mode: RESTORE_DEFAULT_OFF
     pin:
@@ -67,6 +69,7 @@ select:
     id: bus_mode
     name: "RS485 bus mode"
     entity_category: config
+    disabled_by_default: true   # technical: HA lists it under disabled entities
     icon: mdi:swap-horizontal
     options:
       - Monitor
