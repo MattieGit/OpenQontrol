@@ -21,7 +21,7 @@ say what this is compatible with.
 | **Sensor ("satellite") PCB** (`hardware/kicad/satellite`) | 10 × 18 mm, SHT45, optional Sensirion STCC4 CO2; sits in the adapter ring, away from the wall-box air |
 | **3D-printed adapter ring** (`hardware/enclosure`) | mounts the MaTouch on a standard Ø60 mm flush wall box and holds the sensor board |
 | 1× USB-C power pigtail with a **90° plug**, 2 wires (VBUS + GND), 10–15 cm | backpack J2 → MaTouch USB-C. A straight plug is too long for the box |
-| 2× Molex **PicoBlade 1.25 mm 4-pin**, double-ended, 10–15 cm | backpack J3/J4 → MaTouch I2C / UART ports. On v0.3 the working cable is the one that *looks* reversed (pin 1 to pin 4): check GND to GND with a continuity tester, see the installation doc |
+| 2× Molex **PicoBlade 1.25 mm 4-pin**, double-ended, **same-direction** (pin 1 to pin 1), 10–15 cm | backpack J3/J4 → MaTouch I2C / UART ports. Ready-made cables are often *reversed* (pin 1 to pin 4): check before use, or swap the wires at one end |
 | 1× **JST-SH 1.0 mm 4-pin**, true pin-1-to-pin-1 (STEMMA QT / Qwiic), ≈10 cm | backpack J5 → sensor board. Cheap "JST-SH" cables can be wired reversed (`SCL is held low`) |
 | The existing LinQ wall cable (4 wires: +5 V, GND, D+, D−) | into the backpack's J1 push-in terminal: 1 = B (LinQ D−), 2 = A (LinQ D+), 3 = GND, 4 = +5 V (0.14–0.5 mm²) |
 

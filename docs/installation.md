@@ -12,12 +12,12 @@ printed ring: a hobby knife, a junior hacksaw or razor saw and a small file.
 
 ### Cables: check them, don't trust the label
 
-Two of the three cable types caused the failures in the first build:
+Two of the three cable types needed fixing in the first build:
 
 | Cable | What to do |
 |---|---|
 | **JST-SH 4-pin** (backpack J5 → sensor board) | Use a real **pin-1-to-pin-1** STEMMA QT / Qwiic cable. A cheap "JST-SH" cable turned out to be wired reversed: the symptom is `SCL is held low` in the ESPHome log, and even the touch controller (0x15) disappears from the I2C scan. Both ends of the link have GND on pin 1. |
-| **PicoBlade 4-pin** (backpack J3/J4 → MaTouch I2C/UART ports) | The cable that works on v0.3 is the one that **looks reversed** when you lay the two ends side by side (pin 1 to pin 4), although the board was laid out for a same-direction cable. Somewhere the MaTouch pin-1 (read from photos) or the footprint is mirrored. Don't go by the picture: **beep the cable**: MaTouch GND must reach backpack GND, and no 3V3 pin may meet a signal pin. |
+| **PicoBlade 4-pin** (backpack J3/J4 → MaTouch I2C/UART ports) | The board needs a **same-direction** cable (pin 1 to pin 1). Ready-made double-ended cables are often sold **reversed** (pin 1 to pin 4); that is what was ordered for the first build. Fix: pop the four contacts out of the housing at **one** end (lift the small latch with a needle) and put them back in the opposite order. Check with a continuity tester: MaTouch GND must reach backpack GND, and no 3V3 pin may meet a signal pin. |
 | **USB-C pigtail, 2 wires** (backpack J2 → MaTouch) | A 2-wire pigtail has no CC resistors, so a USB-C charger or laptop port gives it **no 5 V**. For a desk test, power it from a USB-A port (USB-A to the pigtail's other end, or 5 V straight into J1). On the wall this doesn't matter: the bus 5 V is always on. |
 
 ### Desk test first
@@ -112,6 +112,6 @@ clones). Support the board while you press. Twist stranded wire tightly (or tin 
 |---|---|
 | `SCL is held low`, I2C scan finds nothing (not even 0x15) | JST-SH sensor cable wired reversed: use a true pin-1-to-pin-1 STEMMA QT cable |
 | MaTouch dead on the desk, backpack fine | 2-wire USB-C pigtail on a USB-C charger: no CC resistors, no 5 V. Use USB-A or feed J1 |
-| I2C or UART dead with the backpack connected | PicoBlade cable orientation: beep GND to GND (see section 1) |
+| I2C or UART dead with the backpack connected | reversed PicoBlade cable: it must be same-direction (pin 1 to pin 1); beep GND to GND (see section 1) |
 | "RS485 bus traffic" stays at 0 with the Qube on | A/B swapped (measure D+ − D− ≈ +1.5 V), or nothing is talking: without the LinQ there is no bus master yet |
 | Ring won't go into the box | screw-insert bosses: see "Dry-fit the adapter ring" |

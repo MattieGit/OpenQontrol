@@ -113,10 +113,9 @@ from pin 4 to pin 1, so **yellow = GND** on both (read from the photos, confirme
 J3/J4 are laid out so that a standard **same-direction** double-ended PicoBlade cable (10–15 cm) connects
 TX → U4 input, RX ← U2 R, GND → GND, and SDA/SCL like for like. Put the signal names on the silkscreen next to J3/J4.
 
-> **Built v0.3 (desk test 2026-11-29):** in practice the cable that works is the one that *looks* reversed
-> (pin 1 to pin 4 when the ends lie side by side), so the photo-derived MaTouch pin 1 or the footprint is
-> mirrored somewhere. Until that is resolved, go by a continuity check (MaTouch GND to backpack GND), not by
-> "pin 1 to pin 1"; see [`installation.md`](installation.md).
+> **Built v0.3 (desk test 2026-11-29):** confirmed: the layout works with a same-direction cable. The cables
+> ordered for the first build were reversed (pin 1 to pin 4) and had to be re-pinned at one end; check bought
+> cables before use, see [`installation.md`](installation.md).
 Prototype check before first power-up: beep GND → GND and confirm no 3V3 pin meets a signal pin through the cable.
 The 3V3 pin on J3/J4 is only a DNP 0 Ω pad.
 
