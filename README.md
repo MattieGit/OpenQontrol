@@ -5,7 +5,7 @@ a Makerfabs MaTouch ESP32-S3 Rotary 2.1" running ESPHome, an SHT45 room sensor (
 and an RS485 link to the Qube on the existing LinQ wall cable.
 
 > **Work in progress.** The v0.3 backpack and sensor boards are built and passed a desk test (2026-11-29); the
-> first wall installation is under way. Master mode (replacing the LinQ on the bus) is written and compiles, but has not run on a Qube yet.
+> first wall installation is under way. Master mode (the knob replaces the LinQ on the bus, LinQ emulation) is running on the first install since 2026-12-02.
 > Read [`docs/installation.md`](docs/installation.md) before you order or build anything: it lists the cable
 > pitfalls found so far.
 
@@ -27,7 +27,7 @@ say what this is compatible with.
 
 | Folder | Contents | Status |
 |---|---|---|
-| `firmware/` | ESPHome packages + example device config | UI, sensor, HA control and bus monitor running; backpack + STCC4 packages desk-tested on the v0.3 boards; Master mode (`control_qube_master`) written, not yet tested on the bus |
+| `firmware/` | ESPHome packages + example device config | UI, sensor, HA control and bus monitor running; backpack + STCC4 packages desk-tested on the v0.3 boards; Master mode (`control_qube_master`, LinQ emulation) running on the first install |
 | `hardware/kicad/` | `gen_netlist.py` (parts + nets), `build_pcb.py` (placement), `route.py` (Freerouting + GND planes) → `backpack/backpack-routed.kicad_pcb`, satellite board, BOMs | v0.3: built, desk test passed (I2C 0x15/0x20/0x44/0x64, SHT45 + STCC4 readings) |
 | `hardware/renders/` | copper renders of the routed boards | |
 | `hardware/fab/<board>/` | PCBWay order files: `-gerbers.zip`, `-bom.csv`, `-centroid.csv` (made by `kicad/fab.py`); the satellite has `with-co2/` and `without-co2/` | v0.3, built |
@@ -46,19 +46,20 @@ Documentation in `docs/`:
 | Package | What |
 |---|---|
 | `board_matouch_rotary_21` | display (ST7701S over mipi_rgb), backlight, knob, button, CST826 touch, I2C, Wi-Fi/API/OTA |
-| `sensor_sht45` | SHT45 temperature/humidity with `temp_offset` |
-| `ha_info` | outside/flow temperature and heat pump status from HA for the info page (read only) |
+| `sensor_sht45` | SHT45 temperature/humidity with `temp_offset` (humidity corrected to the true temperature); readings outside 5-35 °C become unknown |
+| `ha_info` | outside, supply and hot-water temperature and heat pump status from HA for the info page; "Extra warm water" button/menu item (fires an event for an HA automation) |
 | `control_ha` | **control option 1:** HA's climate entity is the thermostat, the knob is its remote (mirrors target/mode/action, sets them through HA actions) |
-| `control_qube_master` | **control option 2:** the knob is the thermostat (ESPHome thermostat on the SHT45, own climate entity in HA) and, in bus mode Master, drives the Qube over RS485: "Direct demand" (coil 67, no Qube setting needed) or "LinQ emulation" (room temperature/setpoint/humidity + coil 19). Needs the backpack. See [`docs/master-mode.md`](docs/master-mode.md) |
-| `ui_nest` | home (orange while heating, tick ring, setpoint), menu, info page, dimming; turn + **press to confirm**, no press within 10 s = cancelled |
+| `control_qube_master` | **control option 2:** the knob is the thermostat (ESPHome thermostat on the SHT45, own climate entity in HA) and, with **"Qube control" = Thermostat** drives the Qube over RS485 (LinQ emulation; needs "LinQ room" on the Qube). Reads outside and hot-water temperature from the Qube, room-sensor failsafe, optional daily hot-water program. Needs the backpack. See [`docs/master-mode.md`](docs/master-mode.md) |
+| `ui_nest` | home (orange while heating, tick ring, setpoint), menu (heating, extra warm water, info), info page, dimming, sensor-fault screen; turn + **press to confirm**, no press within 10 s = cancelled |
 | `rs485_monitor` | listen-only UART on GPIO44 (38 400 8N1), hex log, "Other controller on RS485" sensor (on = another master, e.g. the LinQ, is talking) |
 | `backpack_v1` | only with the backpack PCB: TCA9554 switches for TX, termination and bias; "RS485 bus mode" Monitor/Master with a lock-out while another master is active |
-| `sensor_stcc4` | only with the optional STCC4 on the satellite: CO2 every 60 s, compensated with the SHT45 values. **Needs ESPHome ≥ 2026.10** (which needs Python ≥ 3.12) |
+| `sensor_stcc4` | only with the optional STCC4 on the satellite: CO2 every 60 s, compensated with the SHT45 values; `calibrate_co2` action for a forced recalibration. **Needs ESPHome ≥ 2026.10** (which needs Python ≥ 3.12) |
 
 Use exactly one control package. With `control_ha`, enable **"Allow the device to perform Home Assistant
 actions"** in the ESPHome integration options of the device, or the knob cannot change the thermostat.
 With `control_qube_master`, heating keeps working without HA or Wi-Fi; the bus mode starts in Monitor (dry
-run) until you switch it to Master.
+run) until you set "Qube control" to Thermostat. HA blueprints for the hand-over with an HA Qube thermostat,
+"Extra warm water" and the CO2 calibration are in [`home-assistant/blueprints/`](home-assistant/blueprints/).
 
 ## Hardware
 

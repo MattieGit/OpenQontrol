@@ -1,20 +1,91 @@
-# Heat pump values for the info page, mirrored from Home Assistant (read only).
-# Used with either control package.
+# Heat pump values from Home Assistant for the display, plus "Extra warm water".
+# Used with either control package. control_qube_master extends "Outside
+# temperature" and "Hot water temperature" with the Qube's own values read over
+# RS485 (HA stays the fallback).
 
 substitutions:
   outside_temp_entity: sensor.qube_temp_outside
   supply_temp_entity: sensor.qube_temp_supply
   hp_status_entity: sensor.qube_status_heatpump
+  dhw_temp_entity: sensor.qube_temp_dhw
+  # "Extra warm water": the Qube only starts a forced DHW run below its Modbus DHW
+  # setpoint - 5 K; above this the display says the tank is already warm.
+  dhw_boost_below: "46.0"
 
 sensor:
   - platform: homeassistant
-    id: outside_temp
+    id: ha_outside_temp
     entity_id: ${outside_temp_entity}
+  - platform: homeassistant
+    id: ha_dhw_temp
+    entity_id: ${dhw_temp_entity}
   - platform: homeassistant
     id: supply_temp
     entity_id: ${supply_temp_entity}
+  # Values the display uses; implausible readings become unknown.
+  - platform: template
+    id: outside_temp
+    name: "Outside temperature"
+    device_class: temperature
+    state_class: measurement
+    unit_of_measurement: "°C"
+    accuracy_decimals: 1
+    update_interval: 10s
+    lambda: |-
+      const float v = id(ha_outside_temp).state;
+      return (id(ha_outside_temp).has_state() && !std::isnan(v) && v >= -35 && v <= 45) ? v : NAN;
+  - platform: template
+    id: dhw_temp
+    name: "Hot water temperature"
+    device_class: temperature
+    state_class: measurement
+    unit_of_measurement: "°C"
+    accuracy_decimals: 1
+    update_interval: 10s
+    lambda: |-
+      const float v = id(ha_dhw_temp).state;
+      return (id(ha_dhw_temp).has_state() && !std::isnan(v) && v >= 5 && v <= 90) ? v : NAN;
 
 text_sensor:
   - platform: homeassistant
     id: hp_status
     entity_id: ${hp_status_entity}
+
+# "Extra warm water" (menu item and device-page button): fires this event; an HA
+# automation starts a forced DHW run (see the HA blueprint in home-assistant/).
+event:
+  - platform: template
+    id: dhw_event
+    name: "Hot water request"
+    icon: mdi:water-boiler
+    event_types:
+      - boost
+
+button:
+  - platform: template
+    name: "Extra warm water"
+    icon: mdi:water-boiler
+    on_press:
+      - script.execute: dhw_request
+
+script:
+  - id: dhw_request
+    then:
+      - lambda: |-
+          const bool online = api::global_api_server != nullptr && api::global_api_server->is_connected();
+          const float t = id(dhw_temp).state;
+          id(dhw_msg_until) = millis() + 4000;
+          if (!std::isnan(t) && t >= ${dhw_boost_below}) { id(dhw_msg) = 1; return; }
+          if (!online) { id(dhw_msg) = 2; return; }
+          id(dhw_msg) = 0;
+          id(dhw_event).trigger("boost");
+          ESP_LOGI("dhw", "extra warm water requested (tank %.1f)", t);
+      - component.update: round_display
+
+globals:
+  - id: dhw_msg_until      # display feedback for "Extra warm water"
+    type: uint32_t
+    initial_value: "0"
+  - id: dhw_msg            # 0 requested, 1 tank already warm, 2 no HA connection
+    type: int
+    initial_value: "0"

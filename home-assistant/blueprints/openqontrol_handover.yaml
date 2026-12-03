@@ -1,0 +1,168 @@
+blueprint:
+  name: OpenQontrol - hand over between the knob and an HA Qube thermostat
+  description: >
+    For installs that also have a Home Assistant thermostat for the Qube (e.g. the
+    Qube integration's climate entity, which writes the demand coil over Modbus TCP).
+    Only one of the two may control the Qube. The knob's "Qube control" setting
+    decides: Thermostat = the knob, Off (listen only) = the HA thermostat.
+
+    - To Thermostat: the HA thermostat's target + heat/off go to the knob, the HA
+      thermostat is switched off.
+    - To Off: target + heat/off go back to the HA thermostat.
+    - While the knob is in charge: its target is mirrored to the (off) HA thermostat,
+      and changes made to the HA thermostat (dashboard, voice) are forwarded to the
+      knob; the HA thermostat is kept off.
+    - The knob unavailable for 10 min while in charge: the HA thermostat takes over.
+      When the knob comes back still set to Thermostat, it is set to Off.
+  domain: automation
+  input:
+    knob_control:
+      name: Knob "Qube control" select
+      selector:
+        entity:
+          domain: select
+          integration: esphome
+    knob_climate:
+      name: Knob thermostat
+      selector:
+        entity:
+          domain: climate
+          integration: esphome
+    ha_climate:
+      name: HA Qube thermostat
+      selector:
+        entity:
+          domain: climate
+    notify_action:
+      name: Notification (optional)
+      description: Actions to run on a hand-over or fallback; "message" holds the text.
+      default: []
+      selector:
+        action: {}
+
+mode: queued
+max: 10
+
+variables:
+  knob_control: !input knob_control
+  knob: !input knob_climate
+  ha: !input ha_climate
+
+triggers:
+  - trigger: state
+    entity_id: !input knob_control
+    from: "Off (listen only)"
+    to: Thermostat
+    id: to_knob
+  - trigger: state
+    entity_id: !input knob_control
+    from: Thermostat
+    to: "Off (listen only)"
+    id: to_ha
+  - trigger: state
+    entity_id: !input knob_climate
+    attribute: temperature
+    id: knob_target
+  - trigger: state
+    entity_id: !input ha_climate
+    attribute: temperature
+    id: ha_target
+  - trigger: state
+    entity_id: !input ha_climate
+    to: [heat, cool, heat_cool, auto]
+    id: ha_mode
+  - trigger: state
+    entity_id: !input knob_control
+    from: Thermostat
+    to: unavailable
+    for: { minutes: 10 }
+    id: fallback
+  - trigger: state
+    entity_id: !input knob_control
+    from: unavailable
+    to: Thermostat
+    id: knob_back
+
+actions:
+  - variables:
+      knob_in_charge: "{{ is_state(knob_control, 'Thermostat') }}"
+      knob_target: "{{ state_attr(knob, 'temperature') }}"
+      ha_target: "{{ state_attr(ha, 'temperature') }}"
+  - choose:
+      - conditions: "{{ trigger.id == 'to_knob' }}"
+        sequence:
+          - variables:
+              heat: "{{ is_state(ha, 'heat') }}"
+              target: "{{ ha_target | float(20.5) }}"
+          - action: climate.set_hvac_mode
+            target: { entity_id: "{{ ha }}" }
+            data: { hvac_mode: "off" }
+          - action: climate.set_temperature
+            target: { entity_id: "{{ knob }}" }
+            data: { temperature: "{{ target }}" }
+          - action: climate.set_hvac_mode
+            target: { entity_id: "{{ knob }}" }
+            data: { hvac_mode: "{{ 'heat' if heat else 'off' }}" }
+          - variables:
+              message: "Knob thermostat in charge: {{ target }} °C ({{ 'heat' if heat else 'off' }})."
+          - sequence: !input notify_action
+      - conditions: "{{ trigger.id == 'to_ha' }}"
+        sequence:
+          - variables:
+              knob_ok: "{{ states(knob) not in ['unavailable', 'unknown'] }}"
+              heat: "{{ is_state(knob, 'heat') if knob_ok else true }}"
+              target: "{{ (knob_target if knob_ok else ha_target) | float(20.5) }}"
+          - delay: { seconds: 3 }
+          - action: climate.set_temperature
+            target: { entity_id: "{{ ha }}" }
+            data: { temperature: "{{ target }}" }
+          - action: climate.set_hvac_mode
+            target: { entity_id: "{{ ha }}" }
+            data: { hvac_mode: "{{ 'heat' if heat else 'off' }}" }
+          - variables:
+              message: "HA thermostat in charge: {{ target }} °C ({{ 'heat' if heat else 'off' }}). The knob only listens."
+          - sequence: !input notify_action
+      - conditions:
+          - "{{ trigger.id == 'knob_target' and knob_in_charge }}"
+          - "{{ knob_target is number and knob_target != ha_target }}"
+        sequence:
+          - action: climate.set_temperature
+            target: { entity_id: "{{ ha }}" }
+            data: { temperature: "{{ knob_target }}" }
+      - conditions:
+          - "{{ trigger.id in ['ha_target', 'ha_mode'] and knob_in_charge }}"
+          - "{{ states(knob) not in ['unavailable', 'unknown'] }}"
+        sequence:
+          - if:
+              - "{{ trigger.id == 'ha_target' and ha_target is number and ha_target != knob_target }}"
+            then:
+              - action: climate.set_temperature
+                target: { entity_id: "{{ knob }}" }
+                data: { temperature: "{{ ha_target }}" }
+          - if:
+              - "{{ not is_state(ha, 'off') }}"
+            then:
+              - action: climate.set_hvac_mode
+                target: { entity_id: "{{ knob }}" }
+                data: { hvac_mode: heat }
+              - action: climate.set_hvac_mode
+                target: { entity_id: "{{ ha }}" }
+                data: { hvac_mode: "off" }
+      - conditions: "{{ trigger.id == 'fallback' }}"
+        sequence:
+          - action: climate.set_hvac_mode
+            target: { entity_id: "{{ ha }}" }
+            data: { hvac_mode: heat }
+          - variables:
+              message: "The knob has been unavailable for 10 min: the HA thermostat took over ({{ ha_target }} °C)."
+          - sequence: !input notify_action
+      - conditions:
+          - "{{ trigger.id == 'knob_back' }}"
+          - "{{ not is_state(ha, 'off') }}"
+        sequence:
+          - action: select.select_option
+            target: { entity_id: "{{ knob_control }}" }
+            data: { option: "Off (listen only)" }
+          - variables:
+              message: "The knob is back. The HA thermostat stays in charge; set the knob's Qube control to Thermostat to hand over."
+          - sequence: !input notify_action

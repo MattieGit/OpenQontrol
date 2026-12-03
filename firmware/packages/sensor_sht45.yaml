@@ -1,10 +1,25 @@
 # SHT45 room sensor on the I2C port (prototype: Adafruit SHT45 STEMMA QT on J1;
 # backpack: the satellite board in the adapter ring, via J5).
 # temp_offset corrects self-heating / placement; find it by comparing with a
-# reference thermometer next to the display for a day.
+# reference thermometer next to the display for a day (first install: -1.6 K).
+# Humidity is corrected to the true temperature (same absolute humidity, Magnus
+# formula), so the RH reading and the STCC4 compensation use real room values.
+# Readings outside room_min..room_max become "unknown" (NaN): the thermostat then
+# stops, and control_qube_master's failsafe takes over after 2 min without a
+# plausible reading (room_valid_at / room_streak below).
 
 substitutions:
   temp_offset: "0.0"
+  room_min: "5"
+  room_max: "35"
+
+globals:
+  - id: room_valid_at      # millis() of the last plausible room reading
+    type: uint32_t
+    initial_value: "0"
+  - id: room_streak        # plausible readings in a row
+    type: int
+    initial_value: "0"
 
 sensor:
   - platform: sht4x
@@ -16,6 +31,18 @@ sensor:
       name: "Temperature"
       filters:
         - offset: ${temp_offset}
+        - lambda: "return (x < ${room_min} || x > ${room_max}) ? NAN : x;"
+      on_value:
+        - lambda: |-
+            if (!std::isnan(x)) { id(room_valid_at) = millis(); if (id(room_streak) < 100) id(room_streak)++; }
+            else id(room_streak) = 0;
     humidity:
       id: room_humidity
       name: "Humidity"
+      filters:
+        - lambda: |-
+            const float tc = id(room_temp).state;            // corrected temperature
+            if (std::isnan(tc) || std::isnan(x)) return x;
+            const float tm = tc - (${temp_offset});          // what the sensor itself measured
+            const float rh = x * expf(17.62f * tm / (243.12f + tm)) / expf(17.62f * tc / (243.12f + tc));
+            return std::min(100.0f, rh);

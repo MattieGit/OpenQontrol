@@ -1,0 +1,61 @@
+blueprint:
+  name: OpenQontrol - "Extra warm water" starts a forced DHW run
+  description: >
+    The knob's menu item / device-page button "Extra warm water" fires its "Hot
+    water request" event (the knob itself refuses when the tank is already warm or
+    HA is not connected). This starts a forced DHW run with the Qube integration's
+    forced-DHW switch: switch on, cancel if no DHW run has started within 10 min,
+    switch off when the run has ended. Does nothing while the switch is already on.
+  domain: automation
+  input:
+    request_event:
+      name: Knob "Hot water request" event
+      selector:
+        entity:
+          domain: event
+          integration: esphome
+    forced_switch:
+      name: Forced DHW switch (Qube integration)
+      description: e.g. switch.qube_tapw_timeprogram_bms_forced
+      selector:
+        entity:
+          domain: switch
+    status_sensor:
+      name: Heat pump status sensor
+      description: e.g. sensor.qube_status_heatpump (states heating_dhw / compressor_startup)
+      selector:
+        entity:
+          domain: sensor
+
+mode: single
+max_exceeded: silent
+
+variables:
+  forced: !input forced_switch
+  status: !input status_sensor
+
+triggers:
+  - trigger: state
+    entity_id: !input request_event
+    not_from: [unavailable, unknown]
+
+conditions:
+  - "{{ trigger.to_state.attributes.event_type == 'boost' }}"
+  - "{{ is_state(forced, 'off') }}"
+
+actions:
+  - action: switch.turn_on
+    target: { entity_id: "{{ forced }}" }
+  - wait_template: "{{ states(status) in ['heating_dhw', 'compressor_startup'] }}"
+    timeout: { minutes: 10 }
+  - if:
+      - "{{ not wait.completed }}"
+    then:
+      - action: switch.turn_off
+        target: { entity_id: "{{ forced }}" }
+      - stop: "No DHW run started within 10 min"
+  - wait_template: "{{ states(status) not in ['heating_dhw', 'compressor_startup', 'unavailable', 'unknown'] }}"
+    timeout: { hours: 3 }
+  - delay: { minutes: 2 }
+  - action: switch.turn_off
+    target: { entity_id: "{{ forced }}" }

@@ -3,9 +3,17 @@
 # pending setpoint that a PRESS confirms (no press within 10 s = cancelled,
 # so a bump never changes the heating). Press without a pending change = menu.
 # Touch: wake / flip between home and info; taps never change the setpoint.
+# Menu: heating on/off, "Extra warm water" (ha_info), Info, back. Info page: room,
+# outside, heat pump status, supply and hot-water temperature. A room-sensor fault
+# (control_qube_master failsafe) shows "STORING" / "Sensorfout" and the failsafe
+# target; the knob then does not change the target.
 # Needs: board_matouch_rotary_21, sensor_sht45, ha_info and ONE control package
 # (control_ha or control_qube_master): both provide ctl_target, ctl_mode,
 # ctl_action and the scripts apply_target / set_heating.
+
+
+substitutions:
+  failsafe_target: "20.0"   # shown during a room-sensor fault (control_qube_master)
 
 display:
   - id: !extend round_display
@@ -19,13 +27,17 @@ display:
       };
       const bool online = api::global_api_server != nullptr && api::global_api_server->is_connected();
       const bool off = id(ctl_mode).has_state() && id(ctl_mode).state == "off";
-      const bool heating = !off && id(ctl_action).has_state() && id(ctl_action).state == "heating";
+      const bool fault = id(room_fault);
+      const bool heating = !off && (fault ? id(fs_demand)
+                                         : id(ctl_action).has_state() && id(ctl_action).state == "heating");
+      const bool have_out = !std::isnan(id(outside_temp).state);
       const float room = id(room_temp).has_state() ? id(room_temp).state : NAN;
       float target = id(ctl_target).has_state() ? id(ctl_target).state : NAN;
       // Show the knob value while it is pending, and right after sending it
       // until HA reports it back.
       if (id(pending) || (now < id(sent_until) && fabsf(target - id(pending_target)) > 0.01f))
         target = id(pending_target);
+      if (fault) target = ${failsafe_target};
       const int page = id(ui_page);
       const Color white(255, 255, 255);
       const Color bg = (page == 0 && heating) ? Color(226, 88, 20) : Color(0, 0, 0);
@@ -65,11 +77,13 @@ display:
         }
         if (have_t) tick(ang(target), 192, 238, white, 5);
 
-        const char *top = off ? "UIT" : id(pending) ? "NIEUW DOEL" : heating ? "VERWARMEN" : "DOEL";
-        it.print(cx, 145, id(font_label), soft, TextAlign::CENTER, top);
-        if (heating && !id(pending)) it.image(cx, 106, id(icon_fire), ImageAlign::CENTER, white);
+        const char *top = off ? "UIT" : fault ? "STORING" : id(pending) ? "NIEUW DOEL" : heating ? "VERWARMEN" : "DOEL";
+        it.print(cx, 145, id(font_label), fault ? Color(255, 176, 0) : soft, TextAlign::CENTER, top);
+        if (heating && !id(pending) && !fault) it.image(cx, 106, id(icon_fire), ImageAlign::CENTER, white);
         if (off) {
           it.print(cx, cy + 5, id(font_mid), white, TextAlign::CENTER, "UIT");
+        } else if (fault && id(fs_mode) == 2) {
+          it.print(cx, cy + 5, id(font_mid), white, TextAlign::CENTER, "--");
         } else if (std::isnan(target)) {
           it.print(cx, cy + 5, id(font_mid), white, TextAlign::CENTER, "--");
         } else {
@@ -87,7 +101,12 @@ display:
         }
 
         const char *bottom = nullptr;
-        if (id(pending)) {
+        if (fault) {
+          // Room sensor failed: error + what the failsafe does instead.
+          it.print(cx, 322, id(font_label), Color(255, 176, 0), TextAlign::CENTER, "Sensorfout");
+          it.print(cx, 352, id(font_label), soft, TextAlign::CENTER,
+                   off ? "Verwarming uit" : id(fs_mode) == 1 ? "Noodstand: HA-sensor" : "Noodstand: stooklijn");
+        } else if (id(pending)) {
           // Hint in white + countdown arc at the bottom: shrinks to nothing
           // when the 10 s run out and the change is dropped.
           it.print(cx, 338, id(font_label), white, TextAlign::CENTER, "Druk om te bevestigen");
@@ -107,11 +126,19 @@ display:
         }
         // No connection to HA: icon at the bottom (the knob keeps working on its own).
         if (!online) it.image(cx, 392, id(icon_wifi_off), ImageAlign::CENTER, soft);
-        if (bottom != nullptr) {
+        const bool dhw_run = id(hp_status).has_state() && id(hp_status).state == "heating_dhw";
+        if (now < id(dhw_msg_until) && !fault && !id(pending)) {
+          const char *m = id(dhw_msg) == 0 ? "Warm water aangevraagd" : id(dhw_msg) == 1 ? "Boiler is al warm" : "Geen verbinding met HA";
+          it.print(cx, 338, id(font_label), id(dhw_msg) == 0 ? white : Color(255, 176, 0), TextAlign::CENTER, m);
+        } else if (fault) {
+          // drawn above
+        } else if (bottom != nullptr) {
           it.print(cx, 338, id(font_label), soft, TextAlign::CENTER, bottom);
         } else if (id(pending) || now < id(sent_until) || now < id(cancelled_until)) {
           // feedback drawn above
-        } else if (id(outside_temp).has_state()) {
+        } else if (dhw_run) {
+          it.print(cx, 338, id(font_label), soft, TextAlign::CENTER, "Warm water bezig");
+        } else if (have_out) {
           char t[12];
           fmt1(id(outside_temp).state, t, sizeof(t));
           snprintf(buf, sizeof(buf), "Buiten %s°", t);
@@ -119,9 +146,9 @@ display:
         }
       } else if (page == 1) {
         it.print(cx, 112, id(font_label), Color(150, 150, 150), TextAlign::CENTER, "MENU");
-        const char *items[3] = {off ? "Verwarming: uit" : "Verwarming: aan", "Info", "Terug"};
-        for (int i = 0; i < 3; i++) {
-          const int y = 190 + i * 70;
+        const char *items[4] = {off ? "Verwarming: uit" : "Verwarming: aan", "Extra warm water", "Info", "Terug"};
+        for (int i = 0; i < 4; i++) {
+          const int y = 165 + i * 64;
           const bool sel = id(menu_sel) == i;
           if (sel) {
             const Color pill(55, 55, 55);
@@ -145,28 +172,39 @@ display:
           return s.c_str();
         };
         char t[12];
-        int y = 165;
-        if (!std::isnan(room)) {
+        int y = 145;
+        if (fault) {
+          it.print(cx, y, id(font_info), Color(255, 176, 0), TextAlign::CENTER, "Binnen: sensorfout");
+        } else if (!std::isnan(room)) {
           fmt1(room, t, sizeof(t));
           if (id(room_humidity).has_state()) snprintf(buf, sizeof(buf), "Binnen %s° · %.0f%%", t, id(room_humidity).state);
           else snprintf(buf, sizeof(buf), "Binnen %s°", t);
           it.print(cx, y, id(font_info), white, TextAlign::CENTER, buf);
         }
-        y += 50;
-        if (id(outside_temp).has_state()) {
+        y += 45;
+        if (have_out) {
           fmt1(id(outside_temp).state, t, sizeof(t));
           snprintf(buf, sizeof(buf), "Buiten %s°", t);
-          it.print(cx, y, id(font_info), white, TextAlign::CENTER, buf);
+        } else {
+          snprintf(buf, sizeof(buf), "Buiten --");
         }
-        y += 50;
+        it.print(cx, y, id(font_info), have_out ? white : Color(150, 150, 150), TextAlign::CENTER, buf);
+        y += 45;
         if (id(hp_status).has_state()) {
           snprintf(buf, sizeof(buf), "Warmtepomp: %s", status_nl(id(hp_status).state));
           it.print(cx, y, id(font_info), white, TextAlign::CENTER, buf);
         }
-        y += 50;
+        y += 45;
         if (id(supply_temp).has_state()) {
           fmt1(id(supply_temp).state, t, sizeof(t));
           snprintf(buf, sizeof(buf), "Aanvoer %s°", t);
+          it.print(cx, y, id(font_info), white, TextAlign::CENTER, buf);
+        }
+        y += 45;
+        if (!std::isnan(id(dhw_temp).state)) {
+          fmt1(id(dhw_temp).state, t, sizeof(t));
+          const bool run = id(hp_status).has_state() && id(hp_status).state == "heating_dhw";
+          snprintf(buf, sizeof(buf), run ? "Warm water %s° · bezig" : "Warm water %s°", t);
           it.print(cx, y, id(font_info), white, TextAlign::CENTER, buf);
         }
         y += 50;
@@ -269,6 +307,16 @@ globals:
   - id: press_lock_until   # presses ignored until then (right after a confirm)
     type: uint32_t
     initial_value: "0"
+  # Room-sensor failsafe state, shown on the display; only control_qube_master sets it.
+  - id: room_fault
+    type: bool
+    initial_value: "false"
+  - id: fs_demand          # failsafe heat demand
+    type: bool
+    initial_value: "false"
+  - id: fs_mode            # 0 none, 1 HA fallback sensor at failsafe_target, 2 weather curve
+    type: int
+    initial_value: "0"
   - id: dimmed
     type: bool
     initial_value: "false"
@@ -295,6 +343,7 @@ script:
           if (was_dimmed) return;
           if (id(ui_page) == 0) {
             if (id(ctl_mode).has_state() && id(ctl_mode).state == "off") return;
+            if (id(room_fault)) return;   // failsafe: fixed target, see the error on screen
             const float base = id(pending) ? id(pending_target)
                              : (id(ctl_target).has_state() ? id(ctl_target).state : NAN);
             if (std::isnan(base)) return;
@@ -302,7 +351,7 @@ script:
             id(pending) = true;
             id(cancelled_until) = 0;
           } else if (id(ui_page) == 1) {
-            id(menu_sel) = (id(menu_sel) + dir + 3) % 3;
+            id(menu_sel) = (id(menu_sel) + dir + 4) % 4;
           }
           id(round_display).update();
   - id: knob_press
@@ -326,9 +375,12 @@ script:
               }
               break;
             case 1:
-              if (id(menu_sel) == 0) {
+              if (id(menu_sel) == 1) {
+                id(dhw_request).execute();
+                id(ui_page) = 0;          // feedback on the home screen
+              } else if (id(menu_sel) == 0) {
                 id(set_heating).execute(id(ctl_mode).state == "off");
-              } else if (id(menu_sel) == 1) {
+              } else if (id(menu_sel) == 2) {
                 id(ui_page) = 2;
               } else {
                 id(ui_page) = 0;
@@ -371,6 +423,6 @@ sensor:
           dir: -1
 
 binary_sensor:
-  - id: !extend button
+  - id: !extend knob_button
     on_press:
       - script.execute: knob_press

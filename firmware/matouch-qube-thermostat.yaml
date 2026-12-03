@@ -7,12 +7,16 @@
 
 substitutions:
   name: thermostat-knob
-  friendly_name: Thermostaat knop
+  friendly_name: OpenQontrol Thermostat
   # Home Assistant entities the display shows and the knob controls
   climate_entity: climate.qube_thermostat
   outside_temp_entity: sensor.qube_temp_outside
   supply_temp_entity: sensor.qube_temp_supply
   hp_status_entity: sensor.qube_status_heatpump
+  dhw_temp_entity: sensor.qube_temp_dhw
+  # control_qube_master: HA climate whose current temperature backs up the room
+  # sensor in the failsafe (any climate entity in the same room)
+  failsafe_climate_entity: climate.qube_thermostat
   # Calibration and radio
   temp_offset: "0.0"
   wifi_output_power: 8.5dB
@@ -33,6 +37,9 @@ packages:
   bus: !include packages/rs485_monitor.yaml
   # Only with the backpack PCB (TCA9554 expander + THVD1406):
   # backpack: !include packages/backpack_v1.yaml
+  # control_qube_master: set "Qube control" to Thermostat on the device page to let
+  # the knob drive the Qube (LinQ emulation, needs "LinQ room" on the Qube). For HA's
+  # side of the hand-over (switching HA's own Qube thermostat off) see home-assistant/.
   # Only with the STCC4 fitted on the satellite (needs ESPHome >= 2026.10):
   # co2: !include packages/sensor_stcc4.yaml
 

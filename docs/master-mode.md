@@ -1,60 +1,136 @@
-# Master mode: the knob drives the Qube *(not yet verified on a Qube)*
+# Master mode: the knob drives the Qube
 
-> **Known issue (2026-12-02, verified on the first install):** "Direct demand" does not work over RS485.
-> The Qube acknowledges the coil-67 writes, but its RS485 port has its own register/coil map: coil 67
-> over TCP (the HA integration's `modbus_demand`) stays off and the Qube does not heat. Use **LinQ
-> emulation** with "LinQ room" enabled on the Qube (verified: the Qube takes the knob's room
-> temperature and demand and starts the compressor). Measurements on the RS485 port sit in holding
-> registers 14 below the TCP input registers (outside 18, DHW 16, supply 6, return 8).
+With the `control_qube_master` package the knob is the thermostat itself (ESPHome thermostat on the SHT45). With
+**"Qube control" = Thermostat** it tells the Qube to heat over the old LinQ RS485 bus. Heating then keeps working
+without Home Assistant or Wi-Fi.
 
-With the `control_qube_master` package the knob is the thermostat itself (ESPHome thermostat on the SHT45) and,
-in bus mode **Master**, writes heat demand to the Qube over the old LinQ RS485 bus. Heating then keeps working
-without Home Assistant or Wi-Fi. The package compiles (ESPHome 2026.10); it has **not run on a Qube yet**.
+**Verified on the first install (2026-12-02):** LinQ emulation with "LinQ room" enabled on the Qube. The
+Qube takes the knob's room temperature, setpoint and demand and starts heating.
 
-## Protocols
+## Switching it on
 
-| "Qube master protocol" | Writes | Qube setting | Status |
+The device page has one switch for this, **"Qube control"**:
+
+- **Off (listen only)**: a dry run. The thermostat runs and "Qube control status" shows what it would send
+  (`dry run: would send demand ON`). Nothing is written to the bus.
+- **Thermostat**: the knob writes to the Qube, as long as no other controller was heard on the bus for 60 s
+  (see "Other controller on RS485").
+
+Before you switch to Thermostat:
+1. Enable **"LinQ room"** in the Qube's installer menu.
+2. Remove the LinQ from the bus, or leave it disconnected.
+3. If HA has its own Qube thermostat (the Qube integration's climate), switch it **off**. Otherwise both
+   control the Qube. The [handover blueprint](../home-assistant/blueprints/openqontrol_handover.yaml) does this
+   for you in both directions.
+
+"Qube control" sets the backpack's "RS485 bus mode" (Thermostat = Master, Off = Monitor). Bus mode, the
+protocol, RS485 termination and RS485 bias are **disabled by default** in HA: they are technical, and the
+defaults are right for a normal install. Enable them under the device's disabled entities if you need them.
+
+## Protocols ("Qube master protocol")
+
+| Protocol | Writes | Qube setting | Status |
 |---|---|---|---|
-| **Direct demand** (default) | coil 22 = 0 (winter) just before each heat start; coil 67 (Modbus demand) every 10 s and on change; room temperature to holding 160 (information only) | none | coil 67 is the register the Qube HA integration's thermostat uses over Modbus TCP; over RTU untested |
-| **LinQ emulation** | every ~2 s, like the LinQ: f32 160 room temperature, f32 223 room setpoint, f32 221 room humidity, coil 19 heat demand | "LinQ room" enabled (installer menu) | untested; the frames copy what was sniffed from the LinQ ([`rs485-bus.md`](rs485-bus.md)) |
+| **LinQ emulation** (default) | every ~2 s, like the LinQ: f32 160 room temperature, f32 223 room setpoint, f32 221 room humidity, coil 19 heat demand | "LinQ room" enabled (installer menu) | **works** (2026-12-02) |
+| **Direct demand** | coil 22 = 0 (winter) just before each heat start; coil 67 every 10 s and on change; room temperature to f32 160 | none | **does not work over RS485**: the Qube acknowledges the coil-67 writes, but its RS485 port has its own map, coil 67 over TCP stays off and the Qube does not heat. Kept for experiments |
 
-Frames: FC15 (one coil) and FC16 (float32, word order ABCD), one request at a time, at most one per 0.5 s.
+Reads in both protocols, every 30 s (FC03): **outside temperature** (holding 18) and **DHW tank temperature**
+(holding 16). On the RS485 port the measurements sit in holding registers 14 below the TCP input registers
+that HA reads (outside 18, DHW 16, supply 6, return 8).
+
+Frames: FC15 (one coil), FC16 (float32, word order ABCD) and FC03, one request at a time, at most one per
+0.5 s. The Qube sometimes answers after ~190 ms; the knob waits 400 ms for a reply.
+
+## Outside temperature
+
+"Outside temperature source" (config): **Qube (RS485)** (default) or **Home Assistant**. The preferred source
+is used while it is valid (fresh within 2 min, between −35 and +45 °C); otherwise the other one. "Outside
+temperature source used" shows which one is active, or `unavailable`. The value is shown on the info page and
+used by the failsafe.
 
 ## Safety rules built in
 
-- **TX only in Master mode and only with no other master on the bus:** the backpack keeps TX blocked while a
-  LinQ (or anything else) has been heard in the last 60 s. The knob's own requests and the Qube's replies to
-  them don't count as foreign traffic.
-- **Monitor = dry run:** the thermostat runs and the diagnostic "Qube control" shows what it would send.
-- **No room temperature = demand off** (same choice as the HA integration's thermostat).
-- **Leaving Master mode or switching protocol** sends "demand off" on the coil that is no longer written. If
-  the knob loses power, the Qube keeps the last value: with demand on it keeps heating on its weather curve.
-- **Double thermostat:** in Direct mode, Home Assistant's `climate.qube_thermostat` must be **off** (in off
-  mode it leaves coil 67 alone). If it isn't, "Qube control" shows `conflict: HA thermostat is on`.
+- **TX only with no other master on the bus:** the backpack keeps TX blocked while another controller (a LinQ)
+  has been heard in the last 60 s ("Other controller on RS485" on). It takes 3 foreign frames in 10 s; replies
+  to the knob's own requests don't count.
+- **Off (listen only) = dry run.**
+- **Room sensor failsafe:** a room reading outside 5-35 °C counts as invalid. After 2 min without a valid
+  reading, "Room sensor fault" turns on and the display shows **STORING / Sensorfout**:
+  1. While HA is connected, the knob regulates on the fallback room sensor (`failsafe_climate_entity`'s current
+     temperature) at a fixed **20 °C** (`failsafe_target`).
+  2. Otherwise the Qube heats on its **weather curve** while it is colder than 15 °C outside
+     (`failsafe_outside_on`), or always when the outside temperature is unknown.
+
+  Demand switches at most every 5 min; "off" on the thermostat is respected. The fault clears after 3 valid
+  readings in a row.
+- **Leaving Thermostat or switching protocol** sends "demand off" on the coil that is no longer written. If the
+  knob loses power, the Qube keeps the last values: with demand on it keeps heating on its weather curve.
+- **Boot target:** a knob without a stored target starts at 20 °C (`default_target`), not at ESPHome's 15 °C
+  minimum. Target changes are stored within 5 s.
+- **Double thermostat (Direct demand only):** HA's Qube thermostat must be off; otherwise the status shows
+  `conflict: HA thermostat is on`.
+
+## Hot water
+
+- **"Extra warm water"** (knob menu and device-page button) fires the "Hot water request" event. An HA
+  automation then starts a forced DHW run ([hot-water blueprint](../home-assistant/blueprints/openqontrol_hot_water.yaml)).
+  The knob refuses and says so when the tank is already ≥ 46 °C (`dhw_boost_below`; the Qube only starts a
+  forced run below its DHW setpoint − 5 K) or HA is not connected.
+- **"Warm water program"** (optional, for installs without HA; *untested*): **Off** (default) or **Daily
+  window**. During the window between "Warm water window start" and "Warm water window end" (hours, local
+  time via SNTP), coil 62 = 1 is written, like the LinQ's own DHW program. Needs "LinQ DHW" enabled on the
+  Qube. With HA, leave it Off and run DHW from HA.
+
+## CO2 calibration (STCC4)
+
+The STCC4 can read too low or too high during its first days. The HA action `esphome.<node>_calibrate_co2`
+(target ppm, 350-2000) does a forced recalibration right after the next measurement, while the sensor is idle.
+"CO2 calibration" shows `pending`, `calibrated to X ppm (was Y, correction Z)` or `failed: …`. Calibrate against
+a trusted sensor in the same room when the air is still (at night), or in fresh outdoor air (~420 ppm). The
+[CO2 calibration blueprint](../home-assistant/blueprints/openqontrol_co2_calibration.yaml) does this at night,
+once, when both sensors have been stable for an hour.
 
 ## Entities
 
 | Entity | What |
 |---|---|
-| Thermostat (climate) | the knob's own thermostat: target 15-25 °C, heat/off, 0.3 K below / above the target, ≥ 5 min run and off |
-| Qube master protocol (config) | Direct demand / LinQ emulation |
-| RS485 bus mode (config, backpack) | Monitor (dry run) / Master |
-| Qube control (diagnostic) | `dry run: would send demand ON`, `direct: demand off`, `blocked: other master on the bus`, `room sensor failed: demand off`, `conflict: …` |
-| Qube responding (diagnostic) | the Qube answered one of our requests in the last 30 s (only meaningful in Master mode) |
+| Thermostat (climate) | the knob's thermostat: target 15-25 °C, heat/off, 0.3 K below / above the target, ≥ 5 min run and off |
+| Qube control (select) | Off (listen only) / Thermostat |
+| Qube control status (diagnostic) | `LinQ: demand ON`, `dry run: would send demand off`, `blocked: other master on the bus`, `room sensor failed: …`, `conflict: …` |
+| Qube responding (diagnostic) | the Qube answered one of the knob's requests in the last 30 s (only with Qube control = Thermostat) |
+| Other controller on RS485 (diagnostic, problem) | another master was heard in the last 60 s: the knob does not transmit |
+| Room sensor fault (diagnostic, problem) | the failsafe is active |
+| Outside temperature / Hot water temperature | from the Qube over RS485, HA as the fallback |
+| Outside temperature source (config) / … used (diagnostic) | see above |
+| Warm water program, window start / end (config) | see Hot water |
+| Extra warm water (button), Hot water request (event) | see Hot water |
+| CO2 calibration (diagnostic) | result of the last calibration (with the STCC4) |
 | RS485 Modbus writes / exceptions (diagnostic) | counters; exceptions should stay 0 |
+| Qube master protocol, RS485 bus mode / termination / bias (config) | disabled by default |
 
-## First test (Direct demand), supervised
+## Home Assistant blueprints
 
-1. Flash with `control_qube_master` (and `backpack_v1`). Bus mode stays **Monitor**. Set the knob's target
-   and check that "Qube control" follows the thermostat (`would send demand ON/off`).
-2. In Home Assistant, set `climate.qube_thermostat` to **off**.
-3. Set "RS485 bus mode" to **Master** (disabled by default since 2026-12-02, like "RS485 termination", "RS485 bias" and "Qube master protocol": enable it under the device's disabled entities in HA first). Within a few seconds: "Qube control" = `direct: demand …`,
-   "Qube responding" = on, exceptions 0. In the Qube integration, `switch.qube_modbus_demand` follows the knob's
-   demand (within one poll) and `sensor.qube_modbus_roomtemp` shows the knob's temperature.
+In [`home-assistant/blueprints/`](../home-assistant/blueprints/) (import them into HA; written from the
+author's working automations, the blueprint versions themselves are untested):
+
+| Blueprint | What |
+|---|---|
+| `openqontrol_handover.yaml` | hands control between the knob and an HA Qube thermostat when "Qube control" changes, mirrors the target both ways, falls back to HA when the knob is unavailable for 10 min |
+| `openqontrol_hot_water.yaml` | "Extra warm water" → the Qube integration's forced DHW switch on, off again when the run has ended |
+| `openqontrol_co2_calibration.yaml` | one-off night-time CO2 calibration against a reference sensor |
+
+## First test, supervised
+
+1. Flash with `control_qube_master` and `backpack_v1`. "Qube control" stays **Off (listen only)**. Turn the
+   target up and down: "Qube control status" follows (`dry run: would send demand ON/off`).
+2. Enable "LinQ room" on the Qube, take the LinQ off the bus and switch HA's own Qube thermostat off.
+3. Set "Qube control" to **Thermostat**. Within a few seconds: status `LinQ: demand …`, "Qube responding" on,
+   exceptions 0, "Other controller on RS485" off. In the Qube integration, `sensor.qube_modbus_roomtemp` shows
+   the knob's temperature.
 4. Raise the target 1 K above the room: demand on, the heat pump starts (after its own delays). Lower it: demand
    off after the 5-minute minimum run.
-5. Back to **Monitor**: `switch.qube_modbus_demand` must go off. To return to HA control, set
-   `climate.qube_thermostat` back to heat (or flash `control_ha` again).
+5. Back to **Off (listen only)**: demand goes off. To return to HA control, switch HA's thermostat back on.
 
-If "Qube responding" stays off, look at the ESPHome log at DEBUG: `write coil 67 = 1` lines without a reply
-mean the Qube doesn't answer on RTU (check A/B, termination, slave address `qube_slave`).
+If "Qube responding" stays off, look at the ESPHome log at DEBUG: write lines without a reply mean the Qube
+doesn't answer (check A/B, termination, slave address `qube_slave`). If "Other controller on RS485" is on,
+something else (the LinQ) still talks on the bus.

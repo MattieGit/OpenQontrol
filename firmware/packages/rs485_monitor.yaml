@@ -37,7 +37,19 @@ uart:
           if (bytes.size() < 4 || bytes[0] != 0x01) return;   // slave 1 only
           if (millis() < id(bus_own_until)) {
             // Reply to our own request (Master mode).
-            if (bytes[1] == id(bus_last_fc)) id(bus_last_reply) = millis();
+            if (bytes[1] == id(bus_last_fc)) {
+              id(bus_last_reply) = millis();
+              // FC03 reply to a float32 read: 01 03 04 b0 b1 b2 b3 crc crc (CRC checked)
+              if (bytes[1] == 0x03 && bytes.size() == 9 && bytes[2] == 4) {
+                uint16_t crc = 0xFFFF;
+                for (size_t n = 0; n < 7; n++) { crc ^= bytes[n]; for (int i = 0; i < 8; i++) crc = (crc & 1) ? (crc >> 1) ^ 0xA001 : crc >> 1; }
+                if (bytes[7] == (crc & 0xFF) && bytes[8] == (crc >> 8)) {
+                  const uint32_t u = (uint32_t) bytes[3] << 24 | (uint32_t) bytes[4] << 16 | (uint32_t) bytes[5] << 8 | bytes[6];
+                  float v; memcpy(&v, &u, 4);
+                  id(bus_read_value) = v; id(bus_read_addr) = id(bus_read_req); id(bus_read_at) = millis();
+                }
+              }
+            }
             else if (bytes[1] == (id(bus_last_fc) | 0x80)) {
               id(bus_exceptions)++;
               ESP_LOGW("rs485", "Modbus exception %d on FC %d", bytes.size() > 2 ? bytes[2] : 0, id(bus_last_fc));
@@ -67,6 +79,18 @@ globals:
     type: uint32_t
     initial_value: "0"
   - id: bus_exceptions
+    type: uint32_t
+    initial_value: "0"
+  - id: bus_read_req       # register of the read in flight (set by the requester)
+    type: int
+    initial_value: "0"
+  - id: bus_read_addr      # register of the last float32 read reply
+    type: int
+    initial_value: "0"
+  - id: bus_read_value
+    type: float
+    initial_value: "NAN"
+  - id: bus_read_at        # millis() of that reply (0 = none yet)
     type: uint32_t
     initial_value: "0"
   - id: bus_foreign_first  # start of the current 10 s window of foreign frames

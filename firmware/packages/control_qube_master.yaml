@@ -1,65 +1,139 @@
-# Control package "Qube master": the knob is the thermostat itself and, in
-# bus mode "Master", tells the Qube to heat over the RS485 bus (Modbus RTU,
-# 38400 8N1, Qube = slave ${qube_slave}). Works without Home Assistant; HA gets
-# the knob's own climate entity ("Thermostat").
+# Control package "Qube master": the knob is the thermostat itself and, with
+# "Qube control" = Thermostat (RS485 bus mode Master), tells the Qube to heat over
+# the RS485 bus (Modbus RTU, 38400 8N1, Qube = slave ${qube_slave}). Works without
+# Home Assistant; HA gets the knob's own climate entity ("Thermostat").
 # Use either this package or control_ha, never both.
 # Needs: board_matouch_rotary_21, sensor_sht45 (room_temp, room_humidity),
-#        rs485_monitor, backpack_v1 (TX gate + "RS485 bus mode"), ui_nest.
+#        rs485_monitor, backpack_v1 (TX gate + "RS485 bus mode"), ha_info, ui_nest.
+#
+# "Qube control" (the one user-facing switch): Off (listen only) = bus mode
+# Monitor, a dry run: the thermostat runs and "Qube control status" shows what it
+# would send. Thermostat = bus mode Master: it writes, as long as no other master
+# (a LinQ) was heard for 60 s. Bus mode and protocol are disabled by default in HA.
 #
 # Thermostat: ESPHome's thermostat climate on the SHT45, heat only. Heat starts
 # ${heat_deadband} K below the target and stops ${heat_overrun} K above it, with
-# at least 5 min run / 5 min off (same 0.3/0.3 K band as the Qube HA
-# integration's thermostat).
+# at least 5 min run / 5 min off. A boot without a stored target uses
+# ${default_target} °C (ESPHome would clamp an empty target to the 15 °C minimum);
+# a changed target is stored within 5 s.
 #
-# "RS485 bus mode" (backpack_v1):
-#   Monitor = dry run. The thermostat runs and "Qube control" shows what it
-#             would send; nothing is written.
-#   Master  = writes, as long as no other master (a LinQ) was heard for 60 s.
+# "Qube master protocol" (disabled by default in HA):
+#   LinQ emulation - the default. Writes what the LinQ wrote, every ~2 s: room
+#                    temperature (f32 160), room setpoint (f32 223), room humidity
+#                    (f32 221) and heat demand (coil 19). Needs "LinQ room" enabled
+#                    on the Qube. Verified on the first install (2026-12-02): the
+#                    Qube takes the room temperature and demand and starts heating.
+#   Direct demand  - writes coil 67 (HA integration's modbus_demand). DOES NOT WORK
+#                    over RS485 (the port has its own map: acknowledged, but the
+#                    Qube does not heat). Kept for experiments.
 #
-# "Qube master protocol":
-#   Direct demand  - writes the Modbus demand coil 67 (switch.qube_modbus_demand
-#                    in the HA integration): coil 22 (summer/winter) = 0 just
-#                    before each heat start, then coil 67, repeated every 10 s;
-#                    room temperature to holding 160 (information only).
-#                    No setting on the Qube needed. Home Assistant's own Qube
-#                    thermostat (climate.qube_thermostat) must be OFF, or both
-#                    write coil 67; "Qube control" reports the conflict.
-#   LinQ emulation - writes what the LinQ wrote, every ~2 s: room temperature
-#                    (f32 160), room setpoint (f32 223), room humidity
-#                    (f32 221) and heat demand (coil 19). For a Qube with
-#                    "LinQ room" enabled in the installer menu. UNTESTED: the
-#                    first install runs with LinQ room disabled.
+# Reads (Master mode, every 30 s): outside temperature (holding 18) and DHW tank
+# temperature (holding 16) - on the RS485 port the measurements sit in holding
+# registers 14 below the TCP input registers HA reads. They feed "Outside
+# temperature" / "Hot water temperature" (ha_info), with HA as the fallback.
 #
-# Fail-safe: no room temperature (sensor error) = demand off. Leaving Master
-# mode or switching protocol sends "demand off" on the coil that is no longer
-# written. If the knob loses power, the Qube keeps the last coil value: with
-# demand on it keeps heating on its weather curve (warm, not cold).
+# Room sensor failsafe: no plausible room reading (${room_min}-${room_max} °C,
+# sensor_sht45) for 2 min -> "Sensorfout" on the display, "Room sensor fault" on,
+# and the knob regulates on ${failsafe_climate_entity}'s current temperature at a
+# fixed ${failsafe_target} °C (only while HA is connected), or else heats on the
+# Qube's weather curve while it is below ${failsafe_outside_on} °C outside (or the
+# outside temperature is unknown). At most one switch per 5 min; "off" is respected.
 #
-# Frames: FC15 (one coil) and FC16 (float32, big-endian word order ABCD), the
-# function codes the LinQ itself used on this bus. One request at a time, at
-# most one per 0.5 s; the reply is checked by rs485_monitor
-# (reply window 400 ms: the Qube sometimes answers after ~190 ms).
+# Optional "Warm water program" (UNTESTED, for installs without HA): Off, or a daily
+# window in which coil 62 = 1 is written, like the LinQ's own DHW program. Needs
+# "LinQ DHW" enabled on the Qube. With HA, leave it Off and run DHW from HA.
+#
+# Fail-safe on the bus: leaving Master or switching protocol sends "demand off"
+# on the coil that is no longer written. If the knob loses power, the Qube keeps
+# the last values.
+#
+# Frames: FC15 (one coil), FC16 (float32, big-endian word order ABCD) and FC03
+# (read float32), one request at a time, at most one per 0.5 s; the reply is
+# checked by rs485_monitor (reply window 400 ms: the Qube sometimes answers after
+# ~190 ms).
 
 substitutions:
   qube_slave: "1"
   heat_deadband: "0.3"
   heat_overrun: "0.3"
-  climate_entity: climate.qube_thermostat   # only to detect a double thermostat
+  default_target: "20.0"
+  climate_entity: climate.qube_thermostat   # only to detect a double thermostat (Direct demand)
+  failsafe_climate_entity: climate.qube_thermostat   # its current_temperature = fallback room sensor
+  failsafe_target: "20.0"
+  failsafe_outside_on: "15.0"
+  room_min: "5"
+  room_max: "35"
+  outside_min: "-35"
+  outside_max: "45"
+
+esphome:
+  on_boot:
+    - priority: -100
+      then:
+        - lambda: |-
+            auto *c = id(knob_climate);
+            if (std::isnan(c->target_temperature) || c->target_temperature <= 15.01f) {
+              ESP_LOGW("knob", "no stored target (%.1f): using ${default_target}", c->target_temperature);
+              auto call = c->make_call();
+              call.set_target_temperature(${default_target});
+              call.perform();
+            }
+
+preferences:
+  flash_write_interval: 5s
 
 globals:
-  # last time each job was sent: 0 coil22, 1 demand coil, 2 room temp,
-  # 3 setpoint, 4 humidity
-  - id: qm_sent
-    type: std::array<uint32_t, 5>
-    initial_value: "std::array<uint32_t, 5>{}"
+  - id: qm_sent          # last send per job: 0 coil22, 1 demand, 2 room, 3 setpoint, 4 humidity,
+                         # 5 outside read, 6 DHW read, 7 DHW program coil 62
+    type: std::array<uint32_t, 8>
+    initial_value: "std::array<uint32_t, 8>{}"
   - id: qm_demand_sent   # -1 unknown, 0/1 last demand value written
     type: int
     initial_value: "-1"
   - id: qm_writes
     type: uint32_t
     initial_value: "0"
+  - id: qm_read_seen     # bus_read_at of the last reply taken over
+    type: uint32_t
+    initial_value: "0"
+  - id: qube_out         # outside temperature read from the Qube
+    type: float
+    initial_value: "NAN"
+  - id: qube_out_at
+    type: uint32_t
+    initial_value: "0"
+  - id: qube_dhw         # DHW tank temperature read from the Qube
+    type: float
+    initial_value: "NAN"
+  - id: qube_dhw_at
+    type: uint32_t
+    initial_value: "0"
+  - id: fs_switched_at   # failsafe: last demand switch
+    type: uint32_t
+    initial_value: "0"
+  - id: dhw_prog_sent    # -1 unknown, 0/1 last coil-62 value written
+    type: int
+    initial_value: "-1"
 
 select:
+  - platform: template
+    id: qube_control
+    name: "Qube control"
+    icon: mdi:thermostat-box
+    options:
+      - Off (listen only)
+      - Thermostat
+    update_interval: 5s
+    lambda: |-
+      return std::string(id(bus_mode).current_option() == std::string("Master") ? "Thermostat" : "Off (listen only)");
+    set_action:
+      - lambda: |-
+          const char *want = x == "Thermostat" ? "Master" : "Monitor";
+          if (id(bus_mode).current_option() != std::string(want)) {
+            auto call = id(bus_mode).make_call();
+            call.set_option(want);
+            call.perform();
+          }
   - platform: template
     id: qm_protocol
     name: "Qube master protocol"
@@ -69,7 +143,7 @@ select:
     options:
       - Direct demand
       - LinQ emulation
-    initial_option: Direct demand
+    initial_option: LinQ emulation
     optimistic: true
     restore_value: true
     on_value:
@@ -79,6 +153,28 @@ select:
             id(qm_write_coil).execute(x == "Direct demand" ? 19 : 67, false);
           id(qm_demand_sent) = -1;
           id(qm_sent).fill(0);
+  - platform: template
+    id: outside_source
+    name: "Outside temperature source"
+    entity_category: config
+    icon: mdi:thermometer-lines
+    options:
+      - Qube (RS485)
+      - Home Assistant
+    initial_option: Qube (RS485)
+    optimistic: true
+    restore_value: true
+  - platform: template
+    id: dhw_program
+    name: "Warm water program"
+    entity_category: config
+    icon: mdi:water-boiler-auto
+    options:
+      - "Off"
+      - Daily window
+    initial_option: "Off"
+    optimistic: true
+    restore_value: true
   - id: !extend bus_mode
     on_value:
       - lambda: |-
@@ -90,6 +186,38 @@ select:
           }
           id(qm_demand_sent) = -1;
           id(qm_sent).fill(0);
+          id(qube_control).update();   // keep "Qube control" in step
+
+number:
+  - platform: template
+    id: dhw_win_start
+    name: "Warm water window start"
+    entity_category: config
+    icon: mdi:clock-start
+    unit_of_measurement: h
+    min_value: 0
+    max_value: 23
+    step: 1
+    initial_value: 12
+    optimistic: true
+    restore_value: true
+  - platform: template
+    id: dhw_win_end
+    name: "Warm water window end"
+    entity_category: config
+    icon: mdi:clock-end
+    unit_of_measurement: h
+    min_value: 0
+    max_value: 23
+    step: 1
+    initial_value: 15
+    optimistic: true
+    restore_value: true
+
+time:
+  - platform: sntp
+    id: sntp_time
+    timezone: Europe/Amsterdam
 
 script:
   # Raw Modbus RTU writes. Callers check bp_tx_enable first.
@@ -131,6 +259,24 @@ script:
           id(linq_bus).write_array(f.data(), f.size());
           id(qm_writes)++;
           ESP_LOGD("qube_master", "write f32 %d = %.2f", addr, value);
+      - delay: 200ms
+
+  # FC03: read 2 holding registers (float32); the reply lands in rs485_monitor's
+  # bus_read_value / bus_read_addr / bus_read_at.
+  - id: qm_read_f32
+    mode: queued
+    parameters:
+      addr: int
+    then:
+      - lambda: |-
+          std::vector<uint8_t> f = {(uint8_t) ${qube_slave}, 0x03, (uint8_t) (addr >> 8), (uint8_t) (addr & 0xFF), 0x00, 0x02};
+          uint16_t crc = 0xFFFF;
+          for (uint8_t b : f) { crc ^= b; for (int i = 0; i < 8; i++) crc = (crc & 1) ? (crc >> 1) ^ 0xA001 : crc >> 1; }
+          f.push_back(crc & 0xFF); f.push_back(crc >> 8);
+          id(bus_last_fc) = 0x03;
+          id(bus_read_req) = addr;
+          id(bus_own_until) = millis() + 400;
+          id(linq_bus).write_array(f.data(), f.size());
       - delay: 200ms
 
   # The UI's control interface (same ids as control_ha).
@@ -178,7 +324,7 @@ climate:
     default_preset: Home
     preset:
       - name: Home
-        default_target_temperature_low: 20.5
+        default_target_temperature_low: ${default_target}
         mode: HEAT
     heat_action:
       - script.execute: publish_ctl
@@ -208,6 +354,37 @@ sensor:
     accuracy_decimals: 0
     update_interval: 60s
     lambda: "return id(bus_exceptions);"
+  # Fallback room sensor for the failsafe
+  - platform: homeassistant
+    id: ha_room_sub
+    entity_id: ${failsafe_climate_entity}
+    attribute: current_temperature
+  # ha_info's outside / DHW temperatures, now preferring the Qube's own values read
+  # over RS485 (fresh < 2 min), with HA as the fallback.
+  - id: !extend outside_temp
+    update_interval: 5s
+    lambda: |-
+      const uint32_t now = millis();
+      const bool online = api::global_api_server != nullptr && api::global_api_server->is_connected();
+      auto in = [](float v) { return !std::isnan(v) && v >= ${outside_min} && v <= ${outside_max}; };
+      const bool q_ok = id(qube_out_at) != 0 && now - id(qube_out_at) < 120000 && in(id(qube_out));
+      const bool h_ok = online && id(ha_outside_temp).has_state() && in(id(ha_outside_temp).state);
+      const bool pref_q = id(outside_source).current_option() == std::string("Qube (RS485)");
+      const char *src = "unavailable";
+      float out = NAN;
+      if (q_ok && (pref_q || !h_ok)) { out = id(qube_out); src = "Qube (RS485)"; }
+      else if (h_ok) { out = id(ha_outside_temp).state; src = "Home Assistant"; }
+      if (id(outside_src).state != src) id(outside_src).publish_state(src);
+      return out;
+  - id: !extend dhw_temp
+    update_interval: 5s
+    lambda: |-
+      const uint32_t now = millis();
+      const bool online = api::global_api_server != nullptr && api::global_api_server->is_connected();
+      auto in = [](float v) { return !std::isnan(v) && v >= 5 && v <= 90; };
+      if (id(qube_dhw_at) != 0 && now - id(qube_dhw_at) < 120000 && in(id(qube_dhw))) return id(qube_dhw);
+      if (online && id(ha_dhw_temp).has_state() && in(id(ha_dhw_temp).state)) return id(ha_dhw_temp).state;
+      return NAN;
 
 text_sensor:
   - platform: template
@@ -223,9 +400,15 @@ text_sensor:
     entity_id: ${climate_entity}
   - platform: template
     id: qm_status
-    name: "Qube control"
+    name: "Qube control status"
     entity_category: diagnostic
     icon: mdi:heat-pump-outline
+    update_interval: never
+  - platform: template
+    id: outside_src
+    name: "Outside temperature source used"
+    entity_category: diagnostic
+    icon: mdi:thermometer-lines
     update_interval: never
 
 binary_sensor:
@@ -236,8 +419,14 @@ binary_sensor:
     lambda: |-
       // Only meaningful while writing: a reply to our own request in the last 30 s.
       return id(bus_last_reply) != 0 && millis() - id(bus_last_reply) < 30000;
+  - platform: template
+    name: "Room sensor fault"
+    device_class: problem
+    entity_category: diagnostic
+    lambda: "return id(room_fault);"
 
 interval:
+  # One Modbus request per tick (see the header).
   - interval: 500ms
     then:
       - lambda: |-
@@ -245,18 +434,72 @@ interval:
           auto *c = id(knob_climate);
           const bool direct = id(qm_protocol).current_option() == std::string("Direct demand");
           const bool master = id(bus_mode).current_option() == std::string("Master");
+          const bool online = api::global_api_server != nullptr && api::global_api_server->is_connected();
           const float room = id(room_temp).state;
-          const bool room_ok = id(room_temp).has_state() && !std::isnan(room);
-          const bool demand = room_ok && c->mode != climate::CLIMATE_MODE_OFF
-                              && c->action == climate::CLIMATE_ACTION_HEATING;
+          const bool room_ok = id(room_temp).has_state() && !std::isnan(room);   // range-filtered
+          const float out = id(outside_temp).state;
+
+          // Take over a new read reply from rs485_monitor.
+          if (id(bus_read_at) != id(qm_read_seen)) {
+            id(qm_read_seen) = id(bus_read_at);
+            if (id(bus_read_addr) == 18) { id(qube_out) = id(bus_read_value); id(qube_out_at) = id(bus_read_at); }
+            else if (id(bus_read_addr) == 16) { id(qube_dhw) = id(bus_read_value); id(qube_dhw_at) = id(bus_read_at); }
+          }
+
+          // --- Room sensor fault: no plausible reading for 2 min; cleared after 3 good ones ---
+          const bool stale = id(room_valid_at) == 0 ? now > 120000 : now - id(room_valid_at) > 120000;
+          if (!id(room_fault) && stale) {
+            id(room_fault) = true; id(fs_switched_at) = 0;
+            ESP_LOGE("qube_master", "room sensor: no plausible reading for 2 min -> failsafe");
+          } else if (id(room_fault) && !stale && id(room_streak) >= 3) {
+            id(room_fault) = false; id(fs_mode) = 0;
+            ESP_LOGW("qube_master", "room sensor back: failsafe ended");
+          }
+
+          const bool heat_mode = c->mode != climate::CLIMATE_MODE_OFF;
+          bool demand;
+          float sub = NAN;
+          if (!id(room_fault)) {
+            demand = room_ok && heat_mode && c->action == climate::CLIMATE_ACTION_HEATING;
+          } else {
+            // Failsafe. 1) HA's fallback room sensor (only while HA is connected: a
+            // homeassistant sensor keeps its last value when the link drops) at
+            // the fixed failsafe target. 2) Otherwise the Qube's weather curve:
+            // demand while it is colder outside than failsafe_outside_on, or
+            // always when the outside temperature is unknown (warm, not cold).
+            const float sv = id(ha_room_sub).state;
+            const bool sub_ok = online && id(ha_room_sub).has_state() && !std::isnan(sv)
+                                && sv >= ${room_min} && sv <= ${room_max};
+            bool want = id(fs_demand);
+            if (!heat_mode) { want = false; id(fs_mode) = 0; }
+            else if (sub_ok) {
+              sub = sv; id(fs_mode) = 1;
+              if (sv <= ${failsafe_target} - 0.3f) want = true; else if (sv >= ${failsafe_target} + 0.3f) want = false;
+            } else {
+              id(fs_mode) = 2;
+              if (std::isnan(out)) want = true;
+              else if (out < ${failsafe_outside_on}) want = true;
+              else if (out >= ${failsafe_outside_on} + 1.0f) want = false;
+            }
+            if (want != id(fs_demand) && (id(fs_switched_at) == 0 || now - id(fs_switched_at) >= 300000 || !heat_mode)) {
+              id(fs_demand) = want; id(fs_switched_at) = now;
+            }
+            demand = id(fs_demand);
+          }
           const bool ha_conflict = direct && id(ha_climate_mode).has_state()
               && id(ha_climate_mode).state != "off"
               && id(ha_climate_mode).state != "unavailable" && id(ha_climate_mode).state != "unknown";
 
           // Status text (published on change only).
           std::string st;
-          if (!room_ok) st = "room sensor failed: demand off";
-          else if (!master) st = std::string("dry run: would send demand ") + (demand ? "ON" : "off");
+          if (id(room_fault)) {
+            char b[96];
+            if (id(fs_mode) == 1) snprintf(b, sizeof(b), "room sensor failed: failsafe %.1f °C on the HA fallback sensor (%.1f)", ${failsafe_target}, sub);
+            else if (id(fs_mode) == 2 && !std::isnan(out)) snprintf(b, sizeof(b), "room sensor failed: weather curve (outside %.1f)", out);
+            else if (id(fs_mode) == 2) snprintf(b, sizeof(b), "room sensor failed: weather curve (outside unknown)");
+            else snprintf(b, sizeof(b), "room sensor failed: heating off");
+            st = std::string(b) + (master ? (demand ? "; demand ON" : "; demand off") : "; dry run");
+          } else if (!master) st = std::string("dry run: would send demand ") + (demand ? "ON" : "off");
           else if (!id(bp_tx_enable).state) st = "blocked: other master on the bus";
           else if (ha_conflict) st = std::string("conflict: HA thermostat is on; demand ") + (demand ? "ON" : "off");
           else st = std::string(direct ? "direct" : "LinQ") + ": demand " + (demand ? "ON" : "off");
@@ -280,13 +523,39 @@ interval:
               id(qm_write_coil).execute(67, demand); sent[1] = now; id(qm_demand_sent) = d; return;
             }
             if (room_ok && due(2, 10000)) { id(qm_write_f32).execute(160, room); sent[2] = now; return; }
+            if (due(5, 30000)) { id(qm_read_f32).execute(18); sent[5] = now; return; }
+            if (due(6, 30000)) { id(qm_read_f32).execute(16); sent[6] = now; return; }
           } else {
             if (changed || due(1, 2000)) {
               id(qm_write_coil).execute(19, demand); sent[1] = now; id(qm_demand_sent) = d; return;
             }
-            if (room_ok && due(2, 2000)) { id(qm_write_f32).execute(160, room); sent[2] = now; return; }
-            if (due(3, 2000) && !std::isnan(c->target_temperature)) {
-              id(qm_write_f32).execute(223, c->target_temperature); sent[3] = now; return;
+            // before the 2 s jobs: with four of them every tick is taken and these starved
+            if (due(5, 30000)) { id(qm_read_f32).execute(18); sent[5] = now; return; }
+            if (due(6, 30000)) { id(qm_read_f32).execute(16); sent[6] = now; return; }
+            // Optional DHW program (UNTESTED, needs "LinQ DHW" enabled on the Qube): coil 62 = 1
+            // inside the daily window, like the LinQ's own DHW program. "Off" writes nothing
+            // (one 0 when it is switched off).
+            {
+              const bool prog = id(dhw_program).current_option() == std::string("Daily window");
+              int want = -1;
+              if (prog) {
+                auto t = id(sntp_time).now();
+                if (t.is_valid()) {
+                  const int h = t.hour, a = (int) id(dhw_win_start).state, b = (int) id(dhw_win_end).state;
+                  want = (a <= b ? (h >= a && h < b) : (h >= a || h < b)) ? 1 : 0;
+                }
+              } else if (id(dhw_prog_sent) == 1) {
+                want = 0;
+              }
+              if (want >= 0 && (want != id(dhw_prog_sent) || (prog && due(7, 10000)))) {
+                id(qm_write_coil).execute(62, want == 1); sent[7] = now; id(dhw_prog_sent) = want; return;
+              }
+            }
+            const float room_tx = room_ok ? room : sub;
+            if (!std::isnan(room_tx) && due(2, 2000)) { id(qm_write_f32).execute(160, room_tx); sent[2] = now; return; }
+            const float sp = id(room_fault) ? ${failsafe_target} : c->target_temperature;
+            if (due(3, 2000) && !std::isnan(sp)) {
+              id(qm_write_f32).execute(223, sp); sent[3] = now; return;
             }
             if (due(4, 2000) && id(room_humidity).has_state() && !std::isnan(id(room_humidity).state)) {
               id(qm_write_f32).execute(221, id(room_humidity).state); sent[4] = now; return;

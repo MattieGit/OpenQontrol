@@ -1,0 +1,101 @@
+blueprint:
+  name: OpenQontrol - night-time CO2 calibration against a reference sensor
+  description: >
+    The knob's STCC4 can read too low or too high during its first days. At the
+    chosen time (at night, nobody in the room), while the "armed" switch is on, the
+    knob is recalibrated to a trusted CO2 sensor in the same room - only when both
+    moved less than the allowed range in the last hour and the reference is
+    plausible. Needs two statistics sensors (distance_absolute over 1 h). On success the switch turns off (one-off). Needs an input_boolean
+    (armed) and the ESPHome device name of the knob (as in esphome.<name>_calibrate_co2).
+  domain: automation
+  input:
+    armed:
+      name: Armed switch
+      selector:
+        entity:
+          domain: input_boolean
+    knob_co2:
+      name: Knob CO2 sensor
+      selector:
+        entity:
+          domain: sensor
+          device_class: carbon_dioxide
+    reference_co2:
+      name: Reference CO2 sensor (same room)
+      selector:
+        entity:
+          domain: sensor
+          device_class: carbon_dioxide
+    knob_range:
+      name: Knob CO2 range over the last hour
+      description: statistics sensor (characteristic distance_absolute, max_age 1 h) on the knob's CO2
+      selector:
+        entity:
+          domain: sensor
+    reference_range:
+      name: Reference CO2 range over the last hour
+      description: same, on the reference sensor
+      selector:
+        entity:
+          domain: sensor
+    knob_status:
+      name: Knob "CO2 calibration" sensor
+      selector:
+        entity:
+          domain: sensor
+    device_name:
+      name: Knob ESPHome node name (dashes as underscores)
+      description: e.g. openqontrol_thermostat for esphome.openqontrol_thermostat_calibrate_co2
+      selector:
+        text: {}
+    at_time:
+      name: Time
+      default: "04:30:00"
+      selector:
+        time: {}
+    max_range:
+      name: Allowed movement in the last hour (ppm)
+      default: 30
+      selector:
+        number: { min: 5, max: 100, unit_of_measurement: ppm }
+
+mode: single
+
+variables:
+  knob_co2: !input knob_co2
+  ref_co2: !input reference_co2
+  knob_status: !input knob_status
+  name: !input device_name
+  max_range: !input max_range
+  knob_range: !input knob_range
+  ref_range: !input reference_range
+
+triggers:
+  - trigger: time
+    at: !input at_time
+
+conditions:
+  - condition: state
+    entity_id: !input armed
+    state: "on"
+
+actions:
+  - variables:
+      ref: "{{ states(ref_co2) | float(0) }}"
+      knob: "{{ states(knob_co2) | float(0) }}"
+      ranges: >
+        {{ states(knob_range) | float(999) < max_range and states(ref_range) | float(999) < max_range }}
+  - if:
+      - "{{ ranges and 380 <= ref <= 700 and knob > 0 }}"
+    then:
+      - action: "esphome.{{ name }}_calibrate_co2"
+        data:
+          target: "{{ ref | round(0) | int }}"
+      - wait_template: "{{ states(knob_status) is match('calibrated|failed') }}"
+        timeout: { minutes: 3 }
+      - if:
+          - "{{ states(knob_status).startswith('calibrated') }}"
+        then:
+          - action: input_boolean.turn_off
+            target:
+              entity_id: !input armed

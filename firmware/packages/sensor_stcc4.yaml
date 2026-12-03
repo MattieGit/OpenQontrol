@@ -4,7 +4,38 @@
 # the STCC4's own SHT4x controller pins are not used on this board.
 # Single-shot every 60 s: continuous mode would publish every second (recorder noise)
 # for no benefit in a living room.
-# Needs: sensor_sht45.
+#
+# Calibration: the STCC4 can read too low or too high for the first days (first
+# install: below outdoor air after day one). The HA action
+# esphome.<name>_calibrate_co2 (target ppm) does a forced recalibration 2 s after
+# the next measurement, while the sensor is idle; "CO2 calibration" reports the
+# result. Use a trusted reference in the same room when the air is still (e.g. at
+# night with nobody around), or fresh outdoor air (~420 ppm).
+# Needs: sensor_sht45, board (i2c id i2c_bus).
+
+api:
+  actions:
+    - action: calibrate_co2
+      variables:
+        target: int
+      then:
+        - lambda: |-
+            if (target < 350 || target > 2000) { ESP_LOGW("co2", "calibration target %d ppm rejected", target); return; }
+            id(co2_frc_target) = target;
+            id(co2_cal_status).publish_state("pending: " + std::to_string(target) + " ppm at the next measurement");
+
+globals:
+  - id: co2_frc_target     # > 0: forced recalibration pending (ppm)
+    type: int
+    initial_value: "0"
+
+text_sensor:
+  - platform: template
+    id: co2_cal_status
+    name: "CO2 calibration"
+    entity_category: diagnostic
+    icon: mdi:molecule-co2
+    update_interval: never
 
 sensor:
   - platform: stcc4
@@ -17,3 +48,31 @@ sensor:
     co2:
       id: room_co2
       name: "CO2"
+      on_value:
+        - if:
+            condition:
+              lambda: "return id(co2_frc_target) > 0;"
+            then:
+              - delay: 2s   # single shot done: the sensor is idle (required for FRC)
+              - lambda: |-
+                  // perform_forced_recalibration 0x362F + int16 target + CRC8, 90 ms, reply int16 + CRC
+                  const int target = id(co2_frc_target);
+                  id(co2_frc_target) = 0;
+                  const uint8_t hi = (uint8_t) (target >> 8), lo = (uint8_t) (target & 0xFF);
+                  uint8_t crc = 0xFF;
+                  for (uint8_t b : {hi, lo}) { crc ^= b; for (int i = 0; i < 8; i++) crc = (crc & 0x80) ? (crc << 1) ^ 0x31 : crc << 1; }
+                  const uint8_t cmd[5] = {0x36, 0x2F, hi, lo, crc};
+                  if (id(i2c_bus).write(0x64, cmd, 5) != i2c::ERROR_OK) {
+                    id(co2_cal_status).publish_state("failed: I2C write"); return;
+                  }
+                  delay(100);
+                  uint8_t r[3];
+                  if (id(i2c_bus).read(0x64, r, 3) != i2c::ERROR_OK) {
+                    id(co2_cal_status).publish_state("failed: I2C read"); return;
+                  }
+                  const uint16_t raw = (uint16_t) r[0] << 8 | r[1];
+                  char b[96];
+                  if (raw == 0xFFFF) snprintf(b, sizeof(b), "failed: sensor rejected FRC to %d ppm", target);
+                  else snprintf(b, sizeof(b), "calibrated to %d ppm (was %.0f, correction %d)", target, x, (int) (int16_t) raw);
+                  ESP_LOGW("co2", "%s", b);
+                  id(co2_cal_status).publish_state(b);
