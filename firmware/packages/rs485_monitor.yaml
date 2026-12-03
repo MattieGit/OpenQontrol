@@ -43,7 +43,14 @@ uart:
               ESP_LOGW("rs485", "Modbus exception %d on FC %d", bytes.size() > 2 ? bytes[2] : 0, id(bus_last_fc));
             }
           } else {
-            id(bus_last_traffic) = millis();   // someone else's request or reply
+            // Another master's request or reply - or a late reply of our own. Only 3+
+            // foreign frames within 10 s count (a LinQ talks every ~2 s), so one stray
+            // late reply does not block TX for 60 s (first install, 2026-12-03: the
+            // Qube answered FC16 writes to register 223 after ~190 ms; with the old
+            // 150 ms reply window the knob blocked itself about every 90 s).
+            const uint32_t t = millis();
+            if (t - id(bus_foreign_first) > 10000) { id(bus_foreign_first) = t; id(bus_foreign_count) = 0; }
+            if (++id(bus_foreign_count) >= 3) id(bus_last_traffic) = t;
           }
 
 globals:
@@ -62,12 +69,22 @@ globals:
   - id: bus_exceptions
     type: uint32_t
     initial_value: "0"
+  - id: bus_foreign_first  # start of the current 10 s window of foreign frames
+    type: uint32_t
+    initial_value: "0"
+  - id: bus_foreign_count
+    type: int
+    initial_value: "0"
 
 binary_sensor:
+  # On = another controller (e.g. the LinQ) talks on the bus. With the LinQ still
+  # connected (monitor-only install) "on" is expected and shows the bus is received
+  # correctly; in Master mode it means the knob does not transmit (backpack: same
+  # 60 s rule). Was "RS485 bus traffic" (connectivity, 10 s) until 2026-12-03.
   - platform: template
-    name: "RS485 bus traffic"
+    name: "Other controller on RS485"
     id: bus_traffic
     entity_category: diagnostic
-    device_class: connectivity
+    device_class: problem
     lambda: |-
-      return id(bus_last_traffic) != 0 && millis() - id(bus_last_traffic) < 10000;
+      return id(bus_last_traffic) != 0 && millis() - id(bus_last_traffic) < 60000;

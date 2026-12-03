@@ -15,6 +15,10 @@ ESPHome `thermostat-knob`). 80 s capture: 22 711 bytes, 2 700 CRC-valid frames, 
 | Floats | float32, big-endian word order (ABCD) |
 | Idle level | A–B = +1.54 V with only the Qube connected: the Qube biases the bus; no termination needed at 38 400 baud over ~10 m. The wall-cable labels are correct (A = +) |
 
+**Reply time (2026-12-03, knob as master):** most replies come within ~10-20 ms, but FC16 writes to
+holding 223 (room setpoint) were answered after ~190 ms. A master must wait at least ~250 ms for a reply
+before it treats bus traffic as someone else's (the firmware waits 400 ms).
+
 The register space is the same one HA reads over Modbus TCP (the library addresses
 43, 44, 46, 101 and 169 hold the same values on both).
 

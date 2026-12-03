@@ -51,7 +51,7 @@ Documentation in `docs/`:
 | `control_ha` | **control option 1:** HA's climate entity is the thermostat, the knob is its remote (mirrors target/mode/action, sets them through HA actions) |
 | `control_qube_master` | **control option 2:** the knob is the thermostat (ESPHome thermostat on the SHT45, own climate entity in HA) and, in bus mode Master, drives the Qube over RS485: "Direct demand" (coil 67, no Qube setting needed) or "LinQ emulation" (room temperature/setpoint/humidity + coil 19). Needs the backpack. See [`docs/master-mode.md`](docs/master-mode.md) |
 | `ui_nest` | home (orange while heating, tick ring, setpoint), menu, info page, dimming; turn + **press to confirm**, no press within 10 s = cancelled |
-| `rs485_monitor` | listen-only UART on GPIO44 (38 400 8N1), hex log, "RS485 bus traffic" sensor |
+| `rs485_monitor` | listen-only UART on GPIO44 (38 400 8N1), hex log, "Other controller on RS485" sensor (on = another master, e.g. the LinQ, is talking) |
 | `backpack_v1` | only with the backpack PCB: TCA9554 switches for TX, termination and bias; "RS485 bus mode" Monitor/Master with a lock-out while another master is active |
 | `sensor_stcc4` | only with the optional STCC4 on the satellite: CO2 every 60 s, compensated with the SHT45 values. **Needs ESPHome ≥ 2026.10** (which needs Python ≥ 3.12) |
 

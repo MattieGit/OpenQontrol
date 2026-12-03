@@ -114,5 +114,6 @@ clones). Support the board while you press. Twist stranded wire tightly (or tin 
 | `SCL is held low`, I2C scan finds nothing (not even 0x15) | JST-SH sensor cable wired reversed: use a true pin-1-to-pin-1 STEMMA QT cable |
 | MaTouch dead on the desk, backpack fine | 2-wire USB-C pigtail on a USB-C charger: no CC resistors, no 5 V. Use USB-A or feed J1 |
 | I2C or UART dead with the backpack connected | reversed PicoBlade cable: it must be same-direction (pin 1 to pin 1); beep GND to GND (see section 1) |
-| "RS485 bus traffic" stays at 0 with the Qube on | A/B swapped (measure D+ − D− ≈ +1.5 V), or nothing is talking: without the LinQ there is no bus master yet |
+| "Other controller on RS485" stays off with the LinQ still connected | A/B swapped (measure D+ − D− ≈ +1.5 V), or nothing is talking. Without the LinQ it is off by design: check "Qube responding" in Master mode instead |
+| In Master mode "RS485 bus state" keeps switching to "blocked: other master on the bus" | Firmware before 2026-12-03: late Qube replies (~190 ms) fell outside the 150 ms reply window and counted as another master. Update the firmware (400 ms window, 3 foreign frames in 10 s) |
 | Ring won't go into the box | screw-insert bosses: see "Dry-fit the adapter ring" |

@@ -37,7 +37,8 @@
 #
 # Frames: FC15 (one coil) and FC16 (float32, big-endian word order ABCD), the
 # function codes the LinQ itself used on this bus. One request at a time, at
-# most one per 0.5 s; the reply is checked by rs485_monitor.
+# most one per 0.5 s; the reply is checked by rs485_monitor
+# (reply window 400 ms: the Qube sometimes answers after ~190 ms).
 
 substitutions:
   qube_slave: "1"
@@ -106,7 +107,7 @@ script:
           for (uint8_t b : f) { crc ^= b; for (int i = 0; i < 8; i++) crc = (crc & 1) ? (crc >> 1) ^ 0xA001 : crc >> 1; }
           f.push_back(crc & 0xFF); f.push_back(crc >> 8);
           id(bus_last_fc) = 0x0F;
-          id(bus_own_until) = millis() + 150;
+          id(bus_own_until) = millis() + 400;   // the Qube sometimes answers after ~190 ms
           id(linq_bus).write_array(f.data(), f.size());
           id(qm_writes)++;
           ESP_LOGD("qube_master", "write coil %d = %d", addr, value ? 1 : 0);
@@ -126,7 +127,7 @@ script:
           for (uint8_t b : f) { crc ^= b; for (int i = 0; i < 8; i++) crc = (crc & 1) ? (crc >> 1) ^ 0xA001 : crc >> 1; }
           f.push_back(crc & 0xFF); f.push_back(crc >> 8);
           id(bus_last_fc) = 0x10;
-          id(bus_own_until) = millis() + 150;
+          id(bus_own_until) = millis() + 400;   // the Qube sometimes answers after ~190 ms
           id(linq_bus).write_array(f.data(), f.size());
           id(qm_writes)++;
           ESP_LOGD("qube_master", "write f32 %d = %.2f", addr, value);
