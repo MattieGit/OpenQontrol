@@ -94,6 +94,8 @@ clones). Support the board while you press. Twist stranded wire tightly (or tin 
 6. **Switch the Qube on and measure 5 V on the pigtail** before plugging it into the MaTouch.
 7. **Display last.** Plug in the PicoBlade cables and the USB-C plug, choose the rotation (the USB-C plug
    clears the stop tabs in all four), and press the MaTouch into the collar until it rests on the tabs.
+   Tape the two PicoBlade cables and the USB-C pigtail together a few cm from the MaTouch first, so they
+   fold into the box as one bundle (more in [`tips-and-faq.md`](tips-and-faq.md#practical-tips)).
 
 ## 4. Home Assistant
 

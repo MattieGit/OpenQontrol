@@ -53,7 +53,8 @@ The MaTouch product photos are © Makerfabs and are not covered by this project'
 ## Getting started (test users)
 
 Plan an afternoon for the build and the desk test, and keep the LinQ: you can go back to it at any time. Read
-[`docs/installation.md`](docs/installation.md) alongside these steps; it has the details and the pitfalls.
+[`docs/installation.md`](docs/installation.md) alongside these steps (details and pitfalls), and
+[`docs/tips-and-faq.md`](docs/tips-and-faq.md) for the LinQ swap and practical tips.
 
 ### What you need
 
@@ -147,6 +148,8 @@ Home Assistant blueprints (hand-over with an HA Qube thermostat, extra warm wate
   wall installation, troubleshooting.
 - [`master-mode.md`](docs/master-mode.md): how the knob drives the Qube, settings, safety rules, entities, the
   first supervised test.
+- [`tips-and-faq.md`](docs/tips-and-faq.md): swapping the LinQ, practical tips (cable bundling, location,
+  calibration) and an FAQ.
 - [`rs485-bus.md`](docs/rs485-bus.md): the sniffed Qube ↔ LinQ bus (38 400 8N1 Modbus RTU, register map).
 - [`backpack-pcb-spec.md`](docs/backpack-pcb-spec.md): backpack schematic spec, BOM, depth budget, open items.
 
