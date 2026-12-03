@@ -28,31 +28,17 @@ packages:
   sensor: !include packages/sensor_sht45.yaml
   info: !include packages/ha_info.yaml
   # Control: exactly ONE of these two.
-  #   control_ha          - HA's climate entity is the thermostat, the knob is its remote
   #   control_qube_master - the knob is the thermostat and drives the Qube over RS485
-  #                         (needs the backpack package; see the package header)
-  control: !include packages/control_ha.yaml
-  # control: !include packages/control_qube_master.yaml
+  #                         (LinQ emulation; needs the backpack). The default: verified
+  #                         on a Qube. Starts as "Qube control" = Off (listen only); set
+  #                         it to Thermostat on the device page (docs/master-mode.md).
+  #   control_ha          - HA's climate entity is the thermostat, the knob is its remote
+  control: !include packages/control_qube_master.yaml
+  # control: !include packages/control_ha.yaml
   ui: !include packages/ui_nest.yaml
   bus: !include packages/rs485_monitor.yaml
-  # Only with the backpack PCB (TCA9554 expander + THVD1406):
-  # backpack: !include packages/backpack_v1.yaml
-  # control_qube_master: set "Qube control" to Thermostat on the device page to let
-  # the knob drive the Qube (LinQ emulation, needs "LinQ room" on the Qube). For HA's
-  # side of the hand-over (switching HA's own Qube thermostat off) see home-assistant/.
-  # Only with the STCC4 fitted on the satellite (needs ESPHome >= 2026.10):
+  # The backpack PCB (TCA9554 expander + THVD1406). Comment out only for the
+  # hand-wired prototype (then only control_ha works).
+  backpack: !include packages/backpack_v1.yaml
+  # Only with the STCC4 fitted on the sensor board ("with-co2" variant):
   # co2: !include packages/sensor_stcc4.yaml
-
-# Remote form, once the project is on GitHub (replace OWNER/REPO):
-# packages:
-#   qube_thermostat:
-#     url: https://github.com/OWNER/REPO
-#     ref: main
-#     refresh: 1d
-#     files:
-#       - firmware/packages/board_matouch_rotary_21.yaml
-#       - firmware/packages/sensor_sht45.yaml
-#       - firmware/packages/ha_info.yaml
-#       - firmware/packages/control_ha.yaml
-#       - firmware/packages/ui_nest.yaml
-#       - firmware/packages/rs485_monitor.yaml

@@ -1,16 +1,143 @@
 # OpenQontrol
 
-An open, Nest-style room thermostat for the HR-Energy Qube heat pump, as a DIY replacement for the LinQ wall unit:
-a Makerfabs MaTouch ESP32-S3 Rotary 2.1" running ESPHome, an SHT45 room sensor (optional STCC4 CO2),
-and an RS485 link to the Qube on the existing LinQ wall cable.
+An open, Nest-style room thermostat for the HR-Energy Qube heat pump, as a DIY replacement for the LinQ wall
+unit: a Makerfabs MaTouch ESP32-S3 Rotary 2.1" running ESPHome, an SHT45 room sensor (optional STCC4 CO2), and
+an RS485 link to the Qube on the existing LinQ wall cable.
 
-> **Work in progress.** The v0.3 backpack and sensor boards are built and passed a desk test (2026-11-29); the
-> first wall installation is under way. Master mode (the knob replaces the LinQ on the bus, LinQ emulation) is running on the first install since 2026-12-02.
-> Read [`docs/installation.md`](docs/installation.md) before you order or build anything: it lists the cable
-> pitfalls found so far.
+Not affiliated with or endorsed by HR-Energy. Qube and LinQ are names of their products, used here only to say
+what this is compatible with.
 
-Not affiliated with or endorsed by HR-Energy. Qube and LinQ are names of their products, used here only to
-say what this is compatible with.
+## Status
+
+**Test round (v0.3, December 2026).** One OpenQontrol has been on the wall since 2026-12-02, in place of the
+LinQ, and controls the Qube by itself (LinQ emulation). It is now going to a small group of test users. Expect
+rough edges, and please report what you find (see [Feedback](#feedback)).
+
+| Works (verified on a Qube) | Not yet verified |
+|---|---|
+| Room thermostat on the knob: heat/off, target 15-25 °C, press to confirm | "Warm water program" (daily DHW window written to the Qube) |
+| Driving the Qube over RS485 as the LinQ did ("LinQ room" enabled on the Qube) | Failsafe on HA's room sensor (the weather-curve fallback is tested) |
+| Outside and hot-water temperature read from the Qube | The Home Assistant blueprints as blueprints (the automations they come from run) |
+| Room-sensor failsafe, boot target, lock-out when another controller is on the bus | Other wall boxes than the first install's 60 mm flush box |
+| Home Assistant entities and settings on the device page; works without HA or Wi-Fi | |
+| CO2 (STCC4) with a forced recalibration | |
+
+## What it does
+
+- **Thermostat on the wall.** Turn the knob to pick a temperature, **press to confirm** (no press within
+  10 s = cancelled, so a bump never changes the heating). The ring turns orange while the heat pump heats.
+  Press without a change for the menu: heating on/off, extra warm water, info. The display texts are Dutch.
+- **Drives the Qube itself** over the LinQ wall cable, like the LinQ did. Heating keeps working without Home
+  Assistant or Wi-Fi.
+- **One switch in Home Assistant:** "Qube control" = *Off (listen only)* (a dry run: it shows what it would
+  send) or *Thermostat*. The knob also has its own climate entity, so HA dashboards, voice and automations can
+  use it.
+- **Safe by default:** it never transmits while another controller (a LinQ) talks on the bus; a broken room
+  sensor shows "Sensorfout" and switches to a failsafe (20 °C on an HA sensor, else the Qube's weather curve).
+- **Extras:** outside and hot-water temperature on the info page, "Extra warm water" (with an HA automation),
+  CO2 with a night-time calibration, an optional daily hot-water window for installs without HA.
+
+Details: [`docs/master-mode.md`](docs/master-mode.md).
+
+## Getting started (test users)
+
+Plan an afternoon for the build and the desk test, and keep the LinQ: you can go back to it at any time. Read
+[`docs/installation.md`](docs/installation.md) alongside these steps; it has the details and the pitfalls.
+
+### What you need
+
+- A Qube heat pump with the LinQ wall unit (4-wire cable: +5 V, GND, D+, D−), and access to the Qube's
+  **installer menu** (to enable "LinQ room").
+- Home Assistant with **ESPHome 2026.10 or newer** (tested on 2026.11.2). Recommended: the Qube heat pump
+  integration (HACS) - the info page and the blueprints use its entities.
+- The parts in the [parts list](#parts): the MaTouch, a backpack + sensor board (for the test round: from the
+  maintainer), the printed adapter ring and three cables.
+- A multimeter, a small screwdriver, Kapton or electrical tape.
+
+### Steps
+
+1. **Check the cables** before anything else (installation.md, section 1): the JST-SH sensor cable must be
+   pin-1-to-pin-1, the PicoBlade cables same-direction. Both were wrong in the first build.
+2. **Print the adapter ring** (`hardware/enclosure/adapter_ring.stl`, PETG) and hold it against your wall box.
+   It has slots for screw bosses at 12, 3, 6 and 9 o'clock; for a different box, adjust the `lug_*`
+   parameters in `adapter_ring.scad`.
+3. **Prepare the firmware.** Copy `firmware/matouch-qube-thermostat.yaml` and the `firmware/packages/` folder
+   into your ESPHome config folder. Add `wifi_ssid`, `wifi_password`, `wifi_ap_password`,
+   `api_encryption_key` and `ota_password` to `secrets.yaml`. In the yaml:
+   - set `name` / `friendly_name`;
+   - enable `co2: !include packages/sensor_stcc4.yaml` if your sensor board is the *with-co2* variant;
+   - check the HA entity IDs in the substitutions (the defaults are the Qube integration's).
+4. **First flash over USB.** Connect the MaTouch's own USB-C port straight to your computer (not through the
+   backpack's pigtail: that one has no data lines) and install from the ESPHome dashboard. Later updates go
+   over Wi-Fi.
+5. **Desk test** (installation.md, "Desk test first"): feed 5 V into the backpack, check the voltages, connect
+   everything, and look for 0x15, 0x20, 0x44 (and 0x64) in the I2C scan of the log.
+6. **Add it to Home Assistant** (ESPHome integration, it is discovered). If the device is in an area when you
+   add it, the entity IDs get the area name in front; rename them now if you prefer short IDs.
+7. **Install it on the wall** with the Qube **switched off** (installation.md, section 2 and 3): D+ → A,
+   D− → B; measure ≈ +1.5 V between D+ and D− first. Switch the Qube on, check 5 V on the pigtail, then plug in
+   the display.
+8. **First day: listen only.** "Qube control" starts as *Off (listen only)*. The LinQ is gone, so the Qube runs
+   on its own for now (or on HA's Qube thermostat). Check that:
+   - the room temperature is plausible: compare with a thermometer next to it, and set `temp_offset` (the
+     first install needed −1.6);
+   - "Qube control status" says `dry run: would send demand ON/off` and follows the target;
+   - "Other controller on RS485" is **off**.
+9. **Let it control the Qube.**
+   1. On the Qube, enable **"LinQ room"** in the installer menu.
+   2. If HA has its own Qube thermostat, switch it **off** - or import the
+      [hand-over blueprint](home-assistant/blueprints/openqontrol_handover.yaml), which does this for you.
+   3. Set "Qube control" to **Thermostat**.
+   4. Within a few seconds: status `LinQ: demand …`, "Qube responding" on, "RS485 Modbus exceptions" 0. Raise
+      the target 1 K above the room: the heat pump should start after its own delays.
+10. **Optional:** import the [hot-water](home-assistant/blueprints/openqontrol_hot_water.yaml) blueprint for
+    "Extra warm water", and the [CO2 calibration](home-assistant/blueprints/openqontrol_co2_calibration.yaml)
+    blueprint if you have a trusted CO2 sensor in the same room.
+
+**Going back:** set "Qube control" to *Off (listen only)*, switch HA's Qube thermostat back on (or reconnect
+the LinQ), and disable "LinQ room" on the Qube if the LinQ is not back.
+
+### Feedback
+
+Please report problems and observations as a GitHub issue (or to the maintainer directly), with:
+- what you did and what you expected;
+- the ESPHome log around the moment (`esphome logs <your yaml>`), and the states of "Qube control status",
+  "Qube responding", "Other controller on RS485" and "Room sensor fault";
+- photos when it is about fit, the adapter ring or the wiring.
+
+Useful to hear about even when all is well: your wall box type, the `temp_offset` you ended up with, and how the
+room temperature compares with your old LinQ.
+
+## Firmware
+
+`firmware/matouch-qube-thermostat.yaml` combines the packages:
+
+| Package | What |
+|---|---|
+| `board_matouch_rotary_21` | display (ST7701S over mipi_rgb), backlight, knob + push button, CST826 touch, I2C, Wi-Fi/API/OTA |
+| `sensor_sht45` | SHT45 temperature/humidity with `temp_offset` (humidity corrected to the true temperature); readings outside 5-35 °C become unknown |
+| `ha_info` | outside, supply and hot-water temperature and heat pump status from HA for the info page; "Extra warm water" (fires an event for an HA automation) |
+| `control_qube_master` | **default:** the knob is the thermostat (ESPHome thermostat, own climate entity in HA) and, with "Qube control" = Thermostat, drives the Qube over RS485 (LinQ emulation). Reads outside and hot-water temperature from the Qube, room-sensor failsafe, optional daily hot-water window. See [`docs/master-mode.md`](docs/master-mode.md) |
+| `control_ha` | **alternative:** HA's climate entity is the thermostat and the knob is its remote (needs "Allow the device to perform Home Assistant actions" in the ESPHome integration options). The knob never writes to the bus |
+| `ui_nest` | home screen (orange while heating, tick ring, setpoint), menu, info page, sensor-fault screen, dimming; turn + press to confirm |
+| `rs485_monitor` | UART on GPIO44 (38 400 8N1), hex log, reply checking, "Other controller on RS485" |
+| `backpack_v1` | the backpack PCB: TCA9554 switches for TX, termination and bias; "RS485 bus mode" with the lock-out while another master is active |
+| `sensor_stcc4` | optional STCC4 CO2 sensor, every 60 s, compensated with the SHT45; `calibrate_co2` action |
+
+Use exactly one control package. Technical settings (bus mode, protocol, RS485 termination and bias) are
+disabled by default in HA; the defaults are right for a normal install.
+
+Home Assistant blueprints (hand-over with an HA Qube thermostat, extra warm water, CO2 calibration) are in
+[`home-assistant/blueprints/`](home-assistant/blueprints/).
+
+## Documentation
+
+- [`installation.md`](docs/installation.md): cables, desk test, adapter-ring fit, wiring (LinQ D+/D− → A/B),
+  wall installation, troubleshooting.
+- [`master-mode.md`](docs/master-mode.md): how the knob drives the Qube, settings, safety rules, entities, the
+  first supervised test.
+- [`rs485-bus.md`](docs/rs485-bus.md): the sniffed Qube ↔ LinQ bus (38 400 8N1 Modbus RTU, register map).
+- [`backpack-pcb-spec.md`](docs/backpack-pcb-spec.md): backpack schematic spec, BOM, depth budget, open items.
 
 ## Parts
 
@@ -27,39 +154,12 @@ say what this is compatible with.
 
 | Folder | Contents | Status |
 |---|---|---|
-| `firmware/` | ESPHome packages + example device config | UI, sensor, HA control and bus monitor running; backpack + STCC4 packages desk-tested on the v0.3 boards; Master mode (`control_qube_master`, LinQ emulation) running on the first install |
-| `hardware/kicad/` | `gen_netlist.py` (parts + nets), `build_pcb.py` (placement), `route.py` (Freerouting + GND planes) → `backpack/backpack-routed.kicad_pcb`, satellite board, BOMs | v0.3: built, desk test passed (I2C 0x15/0x20/0x44/0x64, SHT45 + STCC4 readings) |
+| `firmware/` | ESPHome packages + example device config | running on the first install (control_qube_master, backpack, STCC4) |
+| `home-assistant/blueprints/` | HA automations for the hand-over, extra warm water, CO2 calibration | written from working automations |
+| `hardware/kicad/` | `gen_netlist.py` (parts + nets), `build_pcb.py` (placement), `route.py` (Freerouting + GND planes), satellite board, BOMs | v0.3: built and installed |
+| `hardware/fab/<board>/` | PCBWay order files: `-gerbers.zip`, `-bom.csv`, `-centroid.csv` (made by `kicad/fab.py`); the satellite has `with-co2/` and `without-co2/` | v0.3 |
 | `hardware/renders/` | copper renders of the routed boards | |
-| `hardware/fab/<board>/` | PCBWay order files: `-gerbers.zip`, `-bom.csv`, `-centroid.csv` (made by `kicad/fab.py`); the satellite has `with-co2/` and `without-co2/` | v0.3, built |
-| `hardware/enclosure/front_view.py` | front-view drawing (SVG/PNG) computed from the `.scad` parameters | |
-| `hardware/enclosure/adapter_ring.scad` (+ `.stl`/`.3mf`) | parametric wall adapter (60 mm flush box) with a vented SHT45 pocket | v2 dry-fit OK with the MaTouch; v2.1 adds slots for the box's screw bosses and a protected sensor-cable path (not yet printed) |
-
-Documentation in `docs/`:
-- [`installation.md`](docs/installation.md): desk test, wiring (LinQ D+/D− → A/B), wall installation, cable pitfalls, troubleshooting.
-- [`rs485-bus.md`](docs/rs485-bus.md): the sniffed Qube ↔ LinQ bus (38 400 8N1 Modbus RTU, register map).
-- [`backpack-pcb-spec.md`](docs/backpack-pcb-spec.md): backpack schematic spec, BOM, depth budget, open items.
-
-## Firmware
-
-`firmware/matouch-qube-thermostat.yaml` combines the packages:
-
-| Package | What |
-|---|---|
-| `board_matouch_rotary_21` | display (ST7701S over mipi_rgb), backlight, knob, button, CST826 touch, I2C, Wi-Fi/API/OTA |
-| `sensor_sht45` | SHT45 temperature/humidity with `temp_offset` (humidity corrected to the true temperature); readings outside 5-35 °C become unknown |
-| `ha_info` | outside, supply and hot-water temperature and heat pump status from HA for the info page; "Extra warm water" button/menu item (fires an event for an HA automation) |
-| `control_ha` | **control option 1:** HA's climate entity is the thermostat, the knob is its remote (mirrors target/mode/action, sets them through HA actions) |
-| `control_qube_master` | **control option 2:** the knob is the thermostat (ESPHome thermostat on the SHT45, own climate entity in HA) and, with **"Qube control" = Thermostat** drives the Qube over RS485 (LinQ emulation; needs "LinQ room" on the Qube). Reads outside and hot-water temperature from the Qube, room-sensor failsafe, optional daily hot-water program. Needs the backpack. See [`docs/master-mode.md`](docs/master-mode.md) |
-| `ui_nest` | home (orange while heating, tick ring, setpoint), menu (heating, extra warm water, info), info page, dimming, sensor-fault screen; turn + **press to confirm**, no press within 10 s = cancelled |
-| `rs485_monitor` | listen-only UART on GPIO44 (38 400 8N1), hex log, "Other controller on RS485" sensor (on = another master, e.g. the LinQ, is talking) |
-| `backpack_v1` | only with the backpack PCB: TCA9554 switches for TX, termination and bias; "RS485 bus mode" Monitor/Master with a lock-out while another master is active |
-| `sensor_stcc4` | only with the optional STCC4 on the satellite: CO2 every 60 s, compensated with the SHT45 values; `calibrate_co2` action for a forced recalibration. **Needs ESPHome ≥ 2026.10** (which needs Python ≥ 3.12) |
-
-Use exactly one control package. With `control_ha`, enable **"Allow the device to perform Home Assistant
-actions"** in the ESPHome integration options of the device, or the knob cannot change the thermostat.
-With `control_qube_master`, heating keeps working without HA or Wi-Fi; the bus mode starts in Monitor (dry
-run) until you set "Qube control" to Thermostat. HA blueprints for the hand-over with an HA Qube thermostat,
-"Extra warm water" and the CO2 calibration are in [`home-assistant/blueprints/`](home-assistant/blueprints/).
+| `hardware/enclosure/` | `adapter_ring.scad` (+ `.stl`/`.3mf`), `front_view.py` drawing | v2.3 (closed back ring, sturdier stop tabs) |
 
 ## Hardware
 

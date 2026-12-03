@@ -1,8 +1,7 @@
 # Installation
 
 How to build and install OpenQontrol in place of the LinQ wall unit, with the lessons from the first build
-(v0.3 boards, desk test 2026-11-29, wall installation 2026-12-02). The wall installation is still in progress:
-steps that have not been carried out end to end yet are marked *(not yet verified)*.
+(v0.3 boards, desk test 2026-11-29, wall installation 2026-12-02, running since).
 
 ## 1. Before you start
 
@@ -76,7 +75,7 @@ with a ≈2 mm screwdriver or a paper clip, hold it, and pull the wire straight 
 (it damages the spring or tears thin wire) and don't twist the screwdriver in the slot (the plastic is thin on
 clones). Support the board while you press. Twist stranded wire tightly (or tin it lightly) before inserting it.
 
-## 3. Wall installation *(not yet verified end to end)*
+## 3. Wall installation
 
 1. **Switch the Qube off.** The 5 V on the wall cable comes from the Qube and is always on; with it off, a
    stray A/B wire cannot touch 5 V. Remove the LinQ.
@@ -98,14 +97,14 @@ clones). Support the board while you press. Twist stranded wire tightly (or tin 
 
 ## 4. Home Assistant
 
-- Adopt the device in the ESPHome integration and enable **"Allow the device to perform Home Assistant
-  actions"** in its options, or the knob cannot change the thermostat.
-- The entity IDs get the area as a prefix if the device is assigned to an area when it is added; check
-  automations and dashboards that used an earlier prototype's entities.
-- The bus starts in **Monitor** mode (listen only). With the `control_ha` package the knob never writes to
-  the bus; leave **"LinQ room" disabled** on the Qube, so it ignores the room-temperature register.
-- To let the knob drive the Qube itself, flash `control_qube_master` instead of `control_ha` and follow
-  [`master-mode.md`](master-mode.md) *(not yet verified on a Qube)*.
+- Add the device in the ESPHome integration (it is discovered). The entity IDs get the area as a prefix if the
+  device is in an area when it is added; rename them if you prefer short IDs.
+- With `control_qube_master` (the default): "Qube control" starts as **Off (listen only)**. Follow
+  [`master-mode.md`](master-mode.md) to let the knob drive the Qube ("LinQ room" on the Qube, HA's own Qube
+  thermostat off, "Qube control" = Thermostat).
+- With `control_ha`: enable **"Allow the device to perform Home Assistant actions"** in the device's ESPHome
+  integration options, or the knob cannot change HA's thermostat. The knob never writes to the bus; leave
+  "LinQ room" disabled on the Qube.
 
 ## 5. Troubleshooting
 
