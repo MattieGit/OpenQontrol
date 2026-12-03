@@ -70,10 +70,12 @@ That does not apply to the backpack.)
 ### Push-in terminals
 
 J1 (4-pole, wire entry from the side) and J2 (2-pole, wire entry from the top) are Phoenix PTSM push-in
-terminals or clones. To release a wire: press the small slot or button next to that wire's hole straight down
-with a ≈2 mm screwdriver or a paper clip, hold it, and pull the wire straight out. Don't pull without pressing
-(it damages the spring or tears thin wire) and don't twist the screwdriver in the slot (the plastic is thin on
-clones). Support the board while you press. Twist stranded wire tightly (or tin it lightly) before inserting it.
+terminals or clones. Every wire hole has its own release slot next to it: on J1 the four small square
+openings in the top face, on J2 the rectangular openings beside the two round wire holes. To release a wire:
+slide a ≈2 mm screwdriver into that wire's slot and press the release **upwards** until you feel a tiny click,
+hold it there, and slide the wire straight out. Don't pull without holding the release (it damages the spring
+or tears thin wire) and don't twist the screwdriver in the slot (the plastic is thin on clones). Support the
+board while you press. Twist stranded wire tightly (or tin it lightly) before inserting it.
 
 ## 3. Wall installation
 

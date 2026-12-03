@@ -44,8 +44,16 @@ The LinQ does not need any setting on the Qube: "LinQ room" is the LinQ's own se
   To take it out again, pull it straight out by the ring. Don't lever on the glass.
 - **Insulate the backpack's solder side** with Kapton or electrical tape. It lies loose at the bottom of the box,
   and old screws, clips or a bare earth wire must not touch it.
-- **Push-in terminals:** twist stranded wire tightly (or tin it lightly). To release a wire, press the release
-  slot with a 2 mm screwdriver or a paper clip and only then pull.
+- **Push-in terminals (J1 wall cable, J2 USB-C pigtail):** twist stranded wire tightly (or tin it lightly)
+  before you push it in. To get a wire out again, use its **release slot**: every wire hole has its own small
+  rectangular slot right next to it ([backpack photo](images/backpack.jpg)):
+  - **J1** (the black 4-pole block at the edge of the board): the four small square openings in its top face,
+    one per wire;
+  - **J2** (the 2-pole block, marked "5V"): the rectangular openings beside the two round wire holes.
+
+  Slide a small screwdriver (≈2 mm) into the slot of that wire and press the release **upwards**. You should
+  feel a tiny click. Hold it up, and the wire slides out easily. Never pull a wire without holding the release:
+  that damages the spring or tears thin wire. Don't twist the screwdriver in the slot either; the plastic is thin.
 - **Check the cables, don't trust the label.** The JST-SH sensor cable must be pin-1-to-pin-1, and the PicoBlade
   cables must be same-direction. Both were wrong in the first build (installation.md, section 1).
 - **The sensor board slides into the ring before the ring goes on the wall,** with its cable already plugged in
