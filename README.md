@@ -4,6 +4,8 @@ An open, Nest-style room thermostat for the HR-Energy Qube heat pump, as a DIY r
 unit: a Makerfabs MaTouch ESP32-S3 Rotary 2.1" running ESPHome, an SHT45 room sensor (optional STCC4 CO2), and
 an RS485 link to the Qube on the existing LinQ wall cable.
 
+<p align="center"><img src="docs/images/display.jpg" width="420" alt="OpenQontrol on the wall: heating, target 20.5 °C, room 19.7 °C, outside 8.4 °C"></p>
+
 Not affiliated with or endorsed by HR-Energy. Qube and LinQ are names of their products, used here only to say
 what this is compatible with.
 
@@ -38,6 +40,15 @@ rough edges, and please report what you find (see [Feedback](#feedback)).
   CO2 with a night-time calibration, an optional daily hot-water window for installs without HA.
 
 Details: [`docs/master-mode.md`](docs/master-mode.md).
+
+## Photos
+
+| MaTouch front | MaTouch back | Backpack (v0.3, render) | Sensor board (v0.3, with CO2) |
+|---|---|---|---|
+| <img src="docs/images/matouch-front.jpg" width="200" alt="MaTouch ESP32-S3 Rotary 2.1 front"> | <img src="docs/images/matouch-back.jpg" width="200" alt="MaTouch back with the I2C/UART ports and USB-C"> | <img src="hardware/renders/backpack-front.png" width="200" alt="Backpack PCB, copper render"> | <img src="docs/images/sensor-board.jpg" width="110" alt="Sensor board: STCC4 (U2), SHT45 (U1), JST-SH connector (J1)"> |
+| the display and controller (Makerfabs) | the ports the backpack connects to: J1 I2C, J2 UART, USB-C power | Ø 48 mm, at the bottom of the wall box; wall cable in J1 (bottom) | 10 × 18 mm: STCC4 CO2 (U2, optional), SHT45 (U1), cable to the backpack (J1) |
+
+The MaTouch product photos are © Makerfabs and are not covered by this project's licences.
 
 ## Getting started (test users)
 
