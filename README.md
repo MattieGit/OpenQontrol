@@ -43,10 +43,10 @@ Details: [`docs/master-mode.md`](docs/master-mode.md).
 
 ## Photos
 
-| MaTouch front | MaTouch back | Backpack (v0.3, render) | Sensor board (v0.3, with CO2) |
+| MaTouch front | MaTouch back | Backpack (v0.3) | Sensor board (v0.3, with CO2) |
 |---|---|---|---|
-| <img src="docs/images/matouch-front.jpg" width="200" alt="MaTouch ESP32-S3 Rotary 2.1 front"> | <img src="docs/images/matouch-back.jpg" width="200" alt="MaTouch back with the I2C/UART ports and USB-C"> | <img src="hardware/renders/backpack-front.png" width="200" alt="Backpack PCB, copper render"> | <img src="docs/images/sensor-board.jpg" width="110" alt="Sensor board: STCC4 (U2), SHT45 (U1), JST-SH connector (J1)"> |
-| the display and controller (Makerfabs) | the ports the backpack connects to: J1 I2C, J2 UART, USB-C power | Ø 48 mm, at the bottom of the wall box; wall cable in J1 (bottom) | 10 × 18 mm: STCC4 CO2 (U2, optional), SHT45 (U1), cable to the backpack (J1) |
+| <img src="docs/images/matouch-front.jpg" width="200" alt="MaTouch ESP32-S3 Rotary 2.1 front"> | <img src="docs/images/matouch-back.jpg" width="200" alt="MaTouch back with the I2C/UART ports and USB-C"> | <img src="docs/images/backpack.jpg" width="200" alt="Backpack PCB v0.3: wall terminal J1 at the top, USB-C power J2 on the right, PicoBlade J3/J4 and JST-SH J5 at the bottom"> | <img src="docs/images/sensor-board.jpg" width="110" alt="Sensor board: STCC4 (U2), SHT45 (U1), JST-SH connector (J1)"> |
+| the display and controller (Makerfabs) | the ports the backpack connects to: J1 I2C, J2 UART, USB-C power | Ø 48 mm, at the bottom of the wall box: wall cable in J1 (top), USB-C pigtail J2 (right), MaTouch J3/J4 and sensor J5 (bottom) | 10 × 18 mm: STCC4 CO2 (U2, optional), SHT45 (U1), cable to the backpack (J1) |
 
 The MaTouch product photos are © Makerfabs and are not covered by this project's licences.
 
