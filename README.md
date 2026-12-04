@@ -173,7 +173,7 @@ Home Assistant blueprints (hand-over with an HA Qube thermostat, extra warm wate
 | `hardware/kicad/` | `gen_netlist.py` (parts + nets), `build_pcb.py` (placement), `route.py` (Freerouting + GND planes), satellite board, BOMs | v0.3: built and installed |
 | `hardware/fab/<board>/` | PCBWay order files: `-gerbers.zip`, `-bom.csv`, `-centroid.csv` (made by `kicad/fab.py`); the satellite has `with-co2/` and `without-co2/` | v0.3 |
 | `hardware/renders/` | copper renders of the routed boards | |
-| `hardware/enclosure/` | `adapter_ring.scad` (+ `.stl`/`.3mf`), `front_view.py` drawing | v2.3 (closed back ring, sturdier stop tabs) |
+| `hardware/enclosure/` | `adapter_ring.scad` (+ `.stl`/`.3mf`), `front_view.py` drawing | v2.4 (tighter, longer grip on the back of the MaTouch) |
 
 ## Hardware
 
@@ -224,6 +224,9 @@ four display rotations (0, 90, 180, 270°). The box screws (60 mm spacing) clear
 `lug_depth` (19 mm; the bosses end above that) and a closed 4.5 mm ring ties the collar together at the back, round
 notches let a box screw that pokes out of its boss pass the ring; collar wall 3 mm (Ø58), stop tabs 3.5 x 14 mm.
 Set `lug_depth` past the collar end for boxes whose bosses run the full depth (no ring then).
+v2.4 (2026-12-04): in v2.3 the back of the MaTouch could still turn in the ring (one layer of washi tape made it tight), so the
+grip bore is Ø50.4 (was 50.6, `fit_clearance` 0.2) and holds the last 11 mm of the fixed back (was 6, `grip_len`); the turning part
+stays 1 mm clear of the close bore when pressed.
 
 ## Licence
 

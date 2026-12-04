@@ -55,9 +55,11 @@ lug_depth      = 19;     // how deep the bosses run from the wall face; the slot
 
 /* [Plate] */
 plate_t        = 3;      // part of back_insert: the housing passes through the plate
-fit_clearance  = 0.3;    // radial clearance around the back housing in the grip zone (crush ribs made it too tight, 2026-11-02)
+fit_clearance  = 0.2;    // radial clearance around the back housing in the grip zone (crush ribs made it too tight, 2026-11-02;
+                         // 0.3 until v2.3: the back could turn freely, one layer of washi tape (~0.1 mm) made it tight)
 free_clearance = 1.0;    // radial clearance around the turning/pressing part (plate hole + front of the collar)
-grip_len       = 6;      // only this last part of the fixed back is held
+grip_len       = 11;     // only this last part of the fixed back is held (6 until v2.3). The close bore ends lead_in
+                         // below grip_top; the moving part comes down to back_insert - switch_travel = 11 when pressed
 lead_in        = 1.0;    // chamfer from the clearance bore into the grip zone
 collar_t       = 3.0;    // collar wall inside the box: Ø58 in the 60 mm box (1.6 until v2.1, 2.0 in v2.2)
 stop_count     = 4;      // stop tabs at the inner end of the collar: the fixed back rests on them
@@ -240,7 +242,8 @@ module adapter() {
 
 if (grip_top - lead_in < neck_pressed - back_insert + switch_travel)
     echo("WARNING: grip_len longer than the fixed back");
-if (grip_top + 1 > neck_pressed) echo("WARNING: grip zone reaches the moving part");
+// the close bore ends at grip_top - lead_in (the chamfer above it widens to free_d)
+if (grip_top - lead_in + 0.5 > neck_pressed) echo("WARNING: grip zone reaches the moving part");
 if (!collar_fits) echo("WARNING: collar skipped: housing + collar wall does not fit the box, so no depth stop");
 if (screw_spacing / 2 - (screw_d + 1) / 2 - hole_d / 2 < 2) echo("WARNING: the screw notches leave < 2 mm of the back ring");
 if (screw_spacing / 2 - screw_head_d / 2 < free_d / 2)
