@@ -72,7 +72,7 @@ Plan an afternoon for the build and the desk test, and keep the LinQ: you can go
    pin-1-to-pin-1, the PicoBlade cables same-direction. Both were wrong in the first build.
 2. **Print the adapter ring** (`hardware/enclosure/adapter_ring.stl`, PETG) and hold it against your wall box.
    It has slots for screw bosses at 12, 3, 6 and 9 o'clock; for a different box, adjust the `lug_*`
-   parameters in `adapter_ring.scad`.
+   parameters in `adapter_ring.scad`. Box set deeper than the wall? Use `adapter_ring_deep.stl` (installation.md).
 3. **Prepare the firmware.** Copy `firmware/matouch-qube-thermostat.yaml` and the `firmware/packages/` folder
    into your ESPHome config folder. Add `wifi_ssid`, `wifi_password`, `wifi_ap_password`,
    `api_encryption_key` and `ota_password` to `secrets.yaml`. In the yaml:
@@ -173,7 +173,7 @@ Home Assistant blueprints (hand-over with an HA Qube thermostat, extra warm wate
 | `hardware/kicad/` | `gen_netlist.py` (parts + nets), `build_pcb.py` (placement), `route.py` (Freerouting + GND planes), satellite board, BOMs | v0.3: built and installed |
 | `hardware/fab/<board>/` | PCBWay order files: `-gerbers.zip`, `-bom.csv`, `-centroid.csv` (made by `kicad/fab.py`); the satellite has `with-co2/` and `without-co2/` | v0.3 |
 | `hardware/renders/` | copper renders of the routed boards | |
-| `hardware/enclosure/` | `adapter_ring.scad` (+ `.stl`/`.3mf`), `front_view.py` drawing | v2.4 (tighter, longer grip on the back of the MaTouch) |
+| `hardware/enclosure/` | `adapter_ring.scad` (+ `.stl`/`.3mf`), `adapter_ring_deep.scad` (+ `.stl`/`.3mf`, deep-set box: 10 mm longer, tapered back), `front_view.py` drawing | v2.4 (tighter, longer grip on the back of the MaTouch) |
 
 ## Hardware
 

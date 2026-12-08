@@ -46,6 +46,12 @@ An older print without the slots can be fixed by hand: two saw cuts along the co
 end to the plate, then snap the strip off at the plate with pliers or flush cutters and file the edges. Keep
 the four stop tabs at 45° intact. PETG melts at high rotary-tool speeds: saw, or use a low speed.
 
+**Box set deeper than the wall** (not flush, so its bosses run further than 19 mm behind the wall face and the
+back ring lands on them): print `adapter_ring_deep.stl` instead. Everything the MaTouch touches is the same
+(plate, bore, grip, stop tabs at 23.5 mm); only behind the tabs it is 10 mm longer: the boss slots run to
+29 mm, and the part behind the tabs tapers from Ø58 to a Ø50 back ring (33.5 mm deep), which slides into the
+box more easily. For a different offset, change `deep_box_extra` (and `tail_d`) in `adapter_ring_deep.scad`.
+
 ## 2. Wiring
 
 The LinQ's wall terminal carries four wires from the Qube. On the LinQ the bus pair is labelled **D+ / D−**:
