@@ -183,9 +183,22 @@ display:
           it.print(cx, y, id(font_info), Color(255, 176, 0), TextAlign::CENTER, "Binnen: sensorfout");
         } else if (!std::isnan(room)) {
           fmt1(room, t, sizeof(t));
-          if (id(room_humidity).has_state()) snprintf(buf, sizeof(buf), "Binnen %s° · %.0f%%", t, id(room_humidity).state);
-          else snprintf(buf, sizeof(buf), "Binnen %s°", t);
-          it.print(cx, y, id(font_info), white, TextAlign::CENTER, buf);
+          if (id(room_humidity).has_state()) {
+            // Humidity after a water-drop icon (as in HA), centred as one line.
+            char hum[8];
+            snprintf(buf, sizeof(buf), "Binnen %s° · ", t);
+            snprintf(hum, sizeof(hum), "%.0f%%", id(room_humidity).state);
+            int bx, by, w1, w2, bh;
+            it.get_text_bounds(0, y, buf, id(font_info), TextAlign::CENTER_LEFT, &bx, &by, &w1, &bh);
+            it.get_text_bounds(0, y, hum, id(font_info), TextAlign::CENTER_LEFT, &bx, &by, &w2, &bh);
+            const int x0 = cx - (w1 + 30 + w2) / 2;
+            it.print(x0, y, id(font_info), white, TextAlign::CENTER_LEFT, buf);
+            it.image(x0 + w1 + 14, y, id(icon_humidity), ImageAlign::CENTER, white);
+            it.print(x0 + w1 + 30, y, id(font_info), white, TextAlign::CENTER_LEFT, hum);
+          } else {
+            snprintf(buf, sizeof(buf), "Binnen %s°", t);
+            it.print(cx, y, id(font_info), white, TextAlign::CENTER, buf);
+          }
         }
         y += step;
         if (have_co2) {
@@ -255,6 +268,11 @@ image:
   - file: mdi:molecule-co2
     id: icon_co2
     resize: 30x30
+    type: BINARY
+    transparency: chroma_key
+  - file: mdi:water-percent
+    id: icon_humidity
+    resize: 26x26
     type: BINARY
     transparency: chroma_key
 
