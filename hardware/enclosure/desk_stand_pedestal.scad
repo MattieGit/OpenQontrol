@@ -1,78 +1,130 @@
-// Desk stand, concept A "pedestal" (Nest-style): the MaTouch in a round pod, tilted back 15°, on a neck over a
-// round foot. The SHT45/STCC4 satellite sits in the front of the foot, ~4 cm below the pod, in its own air path
-// (in under the foot, out through slots in the front edge): heat from the display rises away from it.
+// Desk stand, concept A "pedestal" (Nest-style), v2 (2026-12-10): built to stay put when the knob is pressed.
+// The MaTouch in a round pod, tilted back 20°, on a short neck over a Ø120 foot filled with ~350 g of steel shot (76 cm3).
+// The SHT45/STCC4 satellite sits in the front of the foot in its own air path (in through the bottom plate, out
+// through slots in the front edge), ~1 cm below the pod and away from the display's heat.
 // Export with OpenSCAD >= 2025 snapshot, --backend=manifold. PETG, 0.2 mm. Shares matouch_pod.scad.
 //
+// Why it does not tip (estimate): a press on the knob pushes along the display axis, mostly backwards. With the
+// pod low (centre 72 mm), 20° tilt and the foot reaching 65 mm behind the neck, the push needs ~11-13 N (1.1-1.3 kg)
+// to tip it with ~350 g ballast (~12 N with the estimated 260 g of print + MaTouch), ~6 N without. A click needs ~3-5 N. Soft silicone feet stop it sliding.
+//
 // Parts (all without supports):
-//   foot  : foot + neck in one piece, printed upright. Underside: sensor pocket, cable groove, 2 ballast pockets
-//           (glue in M16/M20 washers or coins), 4 rubber-foot recesses (2-3 mm feet: the sensor breathes under the foot)
-//   front : pod front, printed face down     cap: pod back, printed flat
-// Assembly: (1) satellite cable (PicoBlade 4p <-> JST-SH 4p, 1:1) up through the neck; satellite pressed into its
-// pocket under the foot. (2) cap onto the neck pad: 2x M3x10 from inside the cap. (3) USB-C panel extension into the
-// cap. (4) plug both cables into the MaTouch, pod front onto the cap: 3x M3x8 countersunk from the back.
-// (5) MaTouch into the front. The USB cable runs down the groove at the back of the neck.
+//   foot   : foot + neck in one piece, printed upright. Hollow: ballast channels (13 mm wide, bridged), open at the
+//            bottom; the sensor chamber, the cable channel and the neck root stay walled off/solid
+//   bottom : bottom plate, printed flat; 4x M3x8 countersunk into the foot; intake slots under the sensor
+//   front  : pod front, printed face down     cap: pod back, printed flat
+// Assembly: (1) foot upside down: fill the ballast channels with steel shot (4.5 mm BBs; 76 cm3, ~350 g), level it off,
+//   screw the bottom plate on. (2) satellite cable (PicoBlade 4p <-> JST-SH 4p, 1:1) in through the sensor
+//   chamber and up the neck; satellite pressed into the chamber ceiling (parts down) before the plate goes on.
+//   (3) cap onto the neck pad: 2x M3x10 from inside the cap. (4) USB-C panel extension into the cap.
+//   (5) both cables into the MaTouch, pod front onto the cap: 3x M3x8 countersunk from the back. (6) MaTouch in.
+//   (7) 4 silicone bumpers (Ø12, 3 mm) in the recesses of the bottom plate.
 
 include <matouch_pod.scad>
 
 /* [Pedestal] */
-elev     = 15;            // display tilt (back from vertical)
-pod_c    = [-24.9, 80];   // pod centre (y, z)
-foot_d   = 110;
+elev     = 20;            // display tilt (back from vertical)
+neck_y   = 12;            // neck centre
+pod_c    = [neck_y - 43.1, 72];   // pod centre (y, z); the pad (behind the cap) lands on the neck
+foot_d   = 120;
+foot_c   = 5;             // foot centre (y): reaches further behind the neck than in front of the knob
 foot_h   = 16;
 foot_r   = 5;
-neck_y   = 20;
-neck_w   = 28;
-neck_dd  = 18;
+foot_wall = 3;
+top_skin = 3;
+neck_w   = 30;
+neck_dd  = 20;
 pad      = [26, 30, 8];   // x, y (along the cap), thickness behind the cap
-pad_y0   = -22;           // bottom edge of the pad, pod frame y
+pad_y0   = -22;
 pad_screws = [[-8, -14], [8, -14]];
-chan_d   = 8;             // cable channel through the neck (the PicoBlade/JST-SH plugs pass through)
+chan_d   = 8;             // cable channel up the neck (the PicoBlade/JST-SH plugs pass through)
 chan_top = [0, -7];       // where it comes out in the cap (pod frame)
 
-/* [Sensor pocket (underside of the foot)] */
-sens_y   = -43;           // centre
-pocket_h = 9;
-ballast  = [[-28, 2], [28, 2]];
-ballast_d = 32;
-ballast_h = 9;
+/* [Bottom plate + ballast] */
+plate_tb   = 2.4;
+plate_fit  = 0.25;
+slot_w     = 13;          // ballast channel width (bridged ceiling)
+rib        = 2;
+bosses     = [30, 150, 210, 330];   // plate screws, angle around the foot centre
+boss_r     = 42;
+feet_a     = [60, 120, 240, 300];
+feet_r     = 48;
+
+/* [Sensor chamber] */
+sens_y   = -45;
+pocket_h = 9;             // ceiling of the chamber (above the table); board pressed into the recess above it
 
 /* [Preview] */
-part = "assembly";   // [assembly, exploded, section, foot, front, cap]
+part = "assembly";   // [assembly, exploded, section, foot, bottom, front, cap]
 ghosts = true;
 
-module foot_body() {
-    hull() {
-        cylinder(d = foot_d, h = foot_h - foot_r);
-        translate([0, 0, foot_h - foot_r]) rotate_extrude() translate([foot_d / 2 - foot_r, 0]) circle(foot_r);
-    }
+cav_z0 = plate_tb;                       // ballast cavity: from the top of the plate ...
+cav_z1 = foot_h - top_skin;              // ... to under the top skin
+chamber = [sat_len + 3, sat_w + 3];      // sensor chamber footprint
+
+module foot_body() translate([0, foot_c, 0]) hull() {
+    cylinder(d = foot_d, h = foot_h - foot_r);
+    translate([0, 0, foot_h - foot_r]) rotate_extrude() translate([foot_d / 2 - foot_r, 0]) circle(foot_r);
 }
 module pad_block() pod_place(elev, pod_c) translate([-pad[0] / 2, pad_y0, pod_back - pad[2]]) cube([pad[0], pad[1], pad[2]]);
 module neck() hull() {
     translate([0, neck_y, foot_h - 2]) scale([neck_w / neck_dd, 1, 1]) cylinder(d = neck_dd, h = 2);
     pad_block();
 }
+module neck_channel() hull() {
+    translate([0, neck_y, cav_z0]) cylinder(d = chan_d, h = 1);
+    pod_place(elev, pod_c) translate([chan_top[0], chan_top[1], pod_back - 3]) cylinder(d = chan_d, h = 4);
+}
+module cable_run() translate([-chan_d / 2 - 0.5, sens_y, cav_z0 - 0.01]) cube([chan_d + 1, neck_y - sens_y, 7]);
+module chamber_void() translate([-chamber[0] / 2, sens_y - chamber[1] / 2, -1]) cube([chamber[0], chamber[1], pocket_h + 1]);
+
+// everything that must NOT become ballast space (walls of 2 mm around voids, solid neck root, screw bosses)
+module keepout() {
+    translate([-chamber[0] / 2 - 2, sens_y - chamber[1] / 2 - 2, 0]) cube([chamber[0] + 4, chamber[1] + 4, 20]);
+    translate([-chan_d / 2 - 2.5, sens_y, 0]) cube([chan_d + 5, neck_y - sens_y + chan_d, 20]);
+    translate([0, neck_y, 0]) scale([neck_w / neck_dd, 1, 1]) cylinder(d = neck_dd + 6, h = 20);
+    for (a = bosses) translate([0, foot_c, 0]) rotate([0, 0, a]) translate([boss_r, 0, 0]) cylinder(d = 9, h = 20);
+}
+module ballast_cavity() difference() {
+    intersection() {
+        translate([0, foot_c, cav_z0 - 0.01]) cylinder(d = foot_d - 2 * foot_wall, h = cav_z1 - cav_z0 + 0.01);
+        for (y = [foot_c - foot_d / 2 : slot_w + rib : foot_c + foot_d / 2]) translate([-foot_d / 2, y, 0]) cube([foot_d, slot_w, 30]);
+    }
+    keepout();
+}
 
 module foot() {
     difference() {
         union() { foot_body(); neck(); }
-        // cable channel: underside groove (foot) + straight channel up the neck into the pad
-        hull() {
-            translate([0, neck_y, -1]) cylinder(d = chan_d, h = 1);
-            pod_place(elev, pod_c) translate([chan_top[0], chan_top[1], pod_back - 3]) cylinder(d = chan_d, h = 4);
-        }
-        translate([-chan_d / 2 - 0.5, sens_y, -1]) cube([chan_d + 1, neck_y - sens_y, 7]);
-        // sensor pocket, open underneath; the board is pressed into the recess in its ceiling (parts down)
-        translate([-sat_len / 2 - 1.5, sens_y - sat_w / 2 - 1.5, -1]) cube([sat_len + 3, sat_w + 3, pocket_h + 1]);
+        // recess for the bottom plate
+        translate([0, foot_c, -1]) cylinder(d = foot_d - 2 * foot_wall + 2 * plate_fit, h = plate_tb + 1);
+        ballast_cavity();
+        neck_channel();
+        cable_run();
+        // sensor chamber (open to the plate's intake slots), board recess in its ceiling, front slots
+        chamber_void();
         translate([-sat_len / 2 - 0.15, sens_y - sat_w / 2 - 0.15, pocket_h - 0.01]) cube([sat_len + 0.3, sat_w + 0.3, sat_t + 0.05]);
-        // slots in the front edge
-        for (x = [-8 : 4 : 8]) translate([x - 0.9, -foot_d / 2 - 1, 2]) cube([1.8, foot_d / 2 + sens_y + 1, 5]);
-        // ballast + rubber feet
-        for (b = ballast) translate([b[0], b[1], -1]) cylinder(d = ballast_d, h = ballast_h + 1);
-        for (a = [30, 150, 210, 330]) rotate([0, 0, a]) translate([foot_d / 2 - 10, 0, -1]) cylinder(d = 10.5, h = 2);
+        for (x = [-8 : 4 : 8]) translate([x - 0.9, foot_c - foot_d / 2 - 1, plate_tb + 0.6]) cube([1.8, sens_y - foot_c + foot_d / 2 + 1, 5]);
+        // plate screws
+        for (a = bosses) translate([0, foot_c, 0]) rotate([0, 0, a]) translate([boss_r, 0, -1]) cylinder(d = screw_hole, h = cav_z1);
         // pad screws (M3 self-tapping, from inside the cap)
         for (p = pad_screws) pod_place(elev, pod_c) translate([p[0], p[1], pod_back - pad[2] + 1]) cylinder(d = screw_hole, h = pad[2]);
         // USB cable: groove down the back of the neck and over the foot to the back edge
-        translate([-4, neck_y + neck_dd / 2 - 4, foot_h - 4]) cube([8, 30, 100]);
+        translate([-4, neck_y + neck_dd / 2 - 4, foot_h - 4]) cube([8, 80, 100]);
+    }
+}
+
+module bottom_plate() {
+    difference() {
+        translate([0, foot_c, 0]) cylinder(d = foot_d - 2 * foot_wall, h = plate_tb);
+        for (a = bosses) translate([0, foot_c, 0]) rotate([0, 0, a]) translate([boss_r, 0, -1]) {
+            cylinder(d = 3.4, h = plate_tb + 2);
+            cylinder(d1 = 6.6, d2 = 3.2, h = 1 + 1.7);
+        }
+        for (a = feet_a) translate([0, foot_c, 0]) rotate([0, 0, a]) translate([feet_r, 0, -1]) cylinder(d = 12.5, h = 1 + 1);
+        // intake slots under the sensor chamber
+        for (x = [-sat_len / 2 + 1 : 3.2 : sat_len / 2 - 1]) translate([x - 0.8, sens_y - chamber[1] / 2 + 1.5, -1]) cube([1.6, chamber[1] - 3, plate_tb + 2]);
+        translate([0, foot_c - 20, -0.5]) linear_extrude(1) mirror([1, 0, 0]) text("OpenQontrol", size = 6, halign = "center", font = "Liberation Sans:style=Bold");
     }
 }
 
@@ -84,8 +136,12 @@ module cap_for_pedestal() pod_cap() {
     }
 }
 
+module ghost_ballast() color([0.45, 0.45, 0.48]) intersection() { ballast_cavity(); translate([-100, -100, 0]) cube([200, 200, cav_z1 - 1.5]); }
+
 module assembly(explode = 0) {
     color([0.93, 0.92, 0.88]) foot();
+    color([0.8, 0.8, 0.78]) translate([0, 0, -explode * 0.6]) bottom_plate();
+    if (ghosts) translate([0, 0, -explode * 0.3]) ghost_ballast();
     pod_place(elev, pod_c) {
         translate([0, 0, explode]) {
             color([0.93, 0.92, 0.88]) pod_front();
@@ -94,15 +150,22 @@ module assembly(explode = 0) {
         color([0.8, 0.8, 0.78]) cap_for_pedestal();
         if (ghosts) ghost_usb_socket();
     }
-    if (ghosts) translate([-sat_len / 2, sens_y - sat_w / 2, pocket_h - explode * 0.4]) ghost_satellite();
+    if (ghosts) translate([-sat_len / 2, sens_y - sat_w / 2, pocket_h - explode * 0.8]) ghost_satellite();
 }
 
-if (part == "foot") foot();
+if (part == "foot") color([0.93, 0.92, 0.88]) foot();
+else if (part == "bottom") color([0.8, 0.8, 0.78]) bottom_plate();
+else if (part == "ballast") ballast_cavity();
 else if (part == "front") rotate([180, 0, 0]) pod_front();
 else if (part == "cap") translate([0, 0, -pod_back]) cap_for_pedestal();
 else if (part == "exploded") assembly(45);
 else if (part == "section") intersection() { assembly(); translate([0, -100, -10]) cube([100, 200, 200]); }
 else assembly();
 
-echo(str("pedestal: foot Ø", foot_d, ", display centre ", pod_c[1], " mm high, top ",
-         pod_world([0, pod_d / 2, -pod_len], elev, pod_c)[2], " mm"));
+// tipping estimate (mm, g): push F along the display axis at the knob; tips over the rear edge of the foot
+knob   = pod_world([0, 0, ring_gap + 11.3], elev, pod_c);
+rear   = foot_c + foot_d / 2;
+arm    = (rear - knob[1]) * sin(elev) - knob[2] * cos(elev);   // < 0: tipping lever of the push
+echo(str("pedestal v2: foot Ø", foot_d, ", display centre ", pod_c[1], " mm, top ", pod_world([0, pod_d / 2, 0], elev, pod_c)[2],
+         " mm; pod ", pod_world([0, -pod_d / 2, -taper_from], elev, pod_c)[2] - foot_h, " mm above the foot; knob push lever ", -arm,
+         " mm"));
