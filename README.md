@@ -37,7 +37,8 @@ rough edges, and please report what you find (see [Feedback](#feedback)).
 - **Safe by default:** it never transmits while another controller (a LinQ) talks on the bus; a broken room
   sensor shows "Sensorfout" and switches to a failsafe (20 °C on an HA sensor, else the Qube's weather curve).
 - **Extras:** outside and hot-water temperature on the info page, "Extra warm water" (with an HA automation),
-  CO2 with a night-time calibration, an optional daily hot-water window for installs without HA.
+  CO2 on the info page with a subtle alert icon above a threshold you set in HA, a night-time CO2 calibration,
+  an optional daily hot-water window for installs without HA.
 
 Details: [`docs/master-mode.md`](docs/master-mode.md).
 
@@ -134,7 +135,7 @@ room temperature compares with your old LinQ.
 | `ui_nest` | home screen (orange while heating, tick ring, setpoint), menu, info page, sensor-fault screen, dimming; turn + press to confirm |
 | `rs485_monitor` | UART on GPIO44 (38 400 8N1), hex log, reply checking, "Other controller on RS485" |
 | `backpack_v1` | the backpack PCB: TCA9554 switches for TX, termination and bias; "RS485 bus mode" with the lock-out while another master is active |
-| `sensor_stcc4` | optional STCC4 CO2 sensor, every 60 s, compensated with the SHT45; `calibrate_co2` action |
+| `sensor_stcc4` | optional STCC4 CO2 sensor, every 60 s, compensated with the SHT45; `calibrate_co2` action; CO2 on the info page and an optional CO2 alert (settings "CO2 alert" + "CO2 alert threshold", default on at 1200 ppm) |
 
 Use exactly one control package. Technical settings (bus mode, protocol, RS485 termination and bias) are
 disabled by default in HA; the defaults are right for a normal install.

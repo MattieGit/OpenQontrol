@@ -11,7 +11,11 @@
 # the next measurement, while the sensor is idle; "CO2 calibration" reports the
 # result. Use a trusted reference in the same room when the air is still (e.g. at
 # night with nobody around), or fresh outdoor air (~420 ppm).
-# Needs: sensor_sht45, board (i2c id i2c_bus).
+#
+# Display: the value goes to ui_nest (info page "CO2 ... ppm"); above "CO2 alert threshold"
+# (default 1200 ppm, switch "CO2 alert" on) a small amber CO2 icon shows on the home
+# screen until it drops 100 ppm below the threshold. Both settings are on the device page.
+# Needs: sensor_sht45, board (i2c id i2c_bus), ui_nest (co2_ppm / co2_alert_ppm / co2_alert).
 
 api:
   actions:
@@ -23,6 +27,47 @@ api:
             if (target < 350 || target > 2000) { ESP_LOGW("co2", "calibration target %d ppm rejected", target); return; }
             id(co2_frc_target) = target;
             id(co2_cal_status).publish_state("pending: " + std::to_string(target) + " ppm at the next measurement");
+
+script:
+  - id: co2_alert_eval     # hysteresis 100 ppm; threshold 0 = alert off
+    then:
+      - lambda: |-
+          id(co2_alert_ppm) = id(co2_alert_switch).state ? (int) id(co2_alert_threshold).state : 0;
+          const float v = id(co2_ppm);
+          const int th = id(co2_alert_ppm);
+          if (th <= 0 || std::isnan(v)) id(co2_alert) = false;
+          else if (v >= th) id(co2_alert) = true;
+          else if (v < th - 100) id(co2_alert) = false;
+
+switch:
+  - platform: template
+    id: co2_alert_switch
+    name: "CO2 alert"
+    icon: mdi:molecule-co2
+    entity_category: config
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_ON
+    on_turn_on:
+      - script.execute: co2_alert_eval
+    on_turn_off:
+      - script.execute: co2_alert_eval
+
+number:
+  - platform: template
+    id: co2_alert_threshold
+    name: "CO2 alert threshold"
+    icon: mdi:molecule-co2
+    entity_category: config
+    unit_of_measurement: ppm
+    mode: box
+    min_value: 800
+    max_value: 2000
+    step: 50
+    initial_value: 1200
+    optimistic: true
+    restore_value: true
+    on_value:
+      - script.execute: co2_alert_eval
 
 globals:
   - id: co2_frc_target     # > 0: forced recalibration pending (ppm)
@@ -49,6 +94,8 @@ sensor:
       id: room_co2
       name: "CO2"
       on_value:
+        - lambda: "id(co2_ppm) = x;"
+        - script.execute: co2_alert_eval
         - if:
             condition:
               lambda: "return id(co2_frc_target) > 0;"

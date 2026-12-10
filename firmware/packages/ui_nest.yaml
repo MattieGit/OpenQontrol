@@ -4,7 +4,8 @@
 # so a bump never changes the heating). Press without a pending change = menu.
 # Touch: wake / flip between home and info; taps never change the setpoint.
 # Menu: heating on/off, "Extra warm water" (ha_info), Info, back. Info page: room,
-# outside, heat pump status, supply and hot-water temperature. A room-sensor fault
+# CO2 (with sensor_stcc4), outside, heat pump status, supply and hot-water temperature.
+# CO2 above the alert threshold (sensor_stcc4): small amber CO2 icon on the home screen. A room-sensor fault
 # (control_qube_master failsafe) shows "STORING" / "Sensorfout" and the failsafe
 # target; the knob then does not change the target.
 # Needs: board_matouch_rotary_21, sensor_sht45, ha_info and ONE control package
@@ -124,8 +125,11 @@ display:
         } else if (now < id(cancelled_until)) {
           it.print(cx, 338, id(font_label), Color(255, 176, 0), TextAlign::CENTER, "Niet opgeslagen");
         }
-        // No connection to HA: icon at the bottom (the knob keeps working on its own).
-        if (!online) it.image(cx, 392, id(icon_wifi_off), ImageAlign::CENTER, soft);
+        // Bottom icons: no connection to HA (the knob keeps working on its own), CO2 high.
+        const bool co2_hi = id(co2_alert);
+        const int ix = (!online && co2_hi) ? 22 : 0;
+        if (!online) it.image(cx - ix, 392, id(icon_wifi_off), ImageAlign::CENTER, soft);
+        if (co2_hi) it.image(cx + ix, 392, id(icon_co2), ImageAlign::CENTER, heating ? white : Color(255, 176, 0));
         const bool dhw_run = id(hp_status).has_state() && id(hp_status).state == "heating_dhw";
         if (now < id(dhw_msg_until) && !fault && !id(pending)) {
           const char *m = id(dhw_msg) == 0 ? "Warm water aangevraagd" : id(dhw_msg) == 1 ? "Boiler is al warm" : "Geen verbinding met HA";
@@ -172,7 +176,9 @@ display:
           return s.c_str();
         };
         char t[12];
-        int y = 145;
+        const bool have_co2 = !std::isnan(id(co2_ppm));
+        const int step = have_co2 ? 41 : 45;
+        int y = have_co2 ? 132 : 145;
         if (fault) {
           it.print(cx, y, id(font_info), Color(255, 176, 0), TextAlign::CENTER, "Binnen: sensorfout");
         } else if (!std::isnan(room)) {
@@ -181,7 +187,12 @@ display:
           else snprintf(buf, sizeof(buf), "Binnen %s°", t);
           it.print(cx, y, id(font_info), white, TextAlign::CENTER, buf);
         }
-        y += 45;
+        y += step;
+        if (have_co2) {
+          snprintf(buf, sizeof(buf), id(co2_alert) ? "CO2 %.0f ppm · ventileren" : "CO2 %.0f ppm", id(co2_ppm));
+          it.print(cx, y, id(font_info), id(co2_alert) ? Color(255, 176, 0) : white, TextAlign::CENTER, buf);
+          y += step;
+        }
         if (have_out) {
           fmt1(id(outside_temp).state, t, sizeof(t));
           snprintf(buf, sizeof(buf), "Buiten %s°", t);
@@ -189,25 +200,25 @@ display:
           snprintf(buf, sizeof(buf), "Buiten --");
         }
         it.print(cx, y, id(font_info), have_out ? white : Color(150, 150, 150), TextAlign::CENTER, buf);
-        y += 45;
+        y += step;
         if (id(hp_status).has_state()) {
           snprintf(buf, sizeof(buf), "Warmtepomp: %s", status_nl(id(hp_status).state));
           it.print(cx, y, id(font_info), white, TextAlign::CENTER, buf);
         }
-        y += 45;
+        y += step;
         if (id(supply_temp).has_state()) {
           fmt1(id(supply_temp).state, t, sizeof(t));
           snprintf(buf, sizeof(buf), "Aanvoer %s°", t);
           it.print(cx, y, id(font_info), white, TextAlign::CENTER, buf);
         }
-        y += 45;
+        y += step;
         if (!std::isnan(id(dhw_temp).state)) {
           fmt1(id(dhw_temp).state, t, sizeof(t));
           const bool run = id(hp_status).has_state() && id(hp_status).state == "heating_dhw";
           snprintf(buf, sizeof(buf), run ? "Warm water %s° · bezig" : "Warm water %s°", t);
           it.print(cx, y, id(font_info), white, TextAlign::CENTER, buf);
         }
-        y += 50;
+        y += have_co2 ? 46 : 50;
         snprintf(buf, sizeof(buf), "%s", online ? "Home Assistant: verbonden" : "Home Assistant: geen verbinding");
         it.print(cx, y, id(font_label), Color(150, 150, 150), TextAlign::CENTER, buf);
       }
@@ -238,6 +249,11 @@ image:
     transparency: chroma_key
   - file: mdi:wifi-off
     id: icon_wifi_off
+    resize: 30x30
+    type: BINARY
+    transparency: chroma_key
+  - file: mdi:molecule-co2
+    id: icon_co2
     resize: 30x30
     type: BINARY
     transparency: chroma_key
@@ -318,6 +334,16 @@ globals:
     type: int
     initial_value: "0"
   - id: dimmed
+    type: bool
+    initial_value: "false"
+  # CO2 for the display; only sensor_stcc4 sets these (without it: no CO2 line, no alert).
+  - id: co2_ppm
+    type: float
+    initial_value: "NAN"
+  - id: co2_alert_ppm      # active threshold, 0 = alert off
+    type: int
+    initial_value: "0"
+  - id: co2_alert          # above the threshold (with 100 ppm hysteresis)
     type: bool
     initial_value: "false"
 

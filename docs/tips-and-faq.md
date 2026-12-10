@@ -69,6 +69,10 @@ The LinQ does not need any setting on the Qube: "LinQ room" is the LinQ's own se
   entity IDs start with the area name.
 - **CO2:** the STCC4 can be off by a few hundred ppm during its first days. Leave it a few days, then calibrate
   it against a trusted sensor (or fresh outdoor air) with the `calibrate_co2` action or the blueprint.
+- **CO2 on the display:** with the STCC4 package the info page shows "CO2 ... ppm". Above the
+  *CO2 alert threshold* (device page, default 1200 ppm) a small amber CO2 icon appears at the bottom of the
+  home screen and the info line reads "· ventileren"; it clears 100 ppm below the threshold. Switch
+  *CO2 alert* off on the device page if you don't want it.
 - **Updates go over Wi-Fi.** Only the very first flash needs USB, through the MaTouch's own USB-C port (the
   pigtail has no data lines).
 
