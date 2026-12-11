@@ -2,6 +2,8 @@
 # Knob: the first turn/press only wakes the screen; turning then changes a
 # pending setpoint that a PRESS confirms (no press within 10 s = cancelled,
 # so a bump never changes the heating). Press without a pending change = menu.
+# After a confirm: "Versturen..." until the controller reports the new target back,
+# then "Ingesteld"; not back within 5 s (offline, HA refused the action) = "Niet ingesteld".
 # Touch: tap confirms a pending knob change (never sets a temperature by itself), taps
 # the menu / settings rows, swipes left/right between home, info and settings, swipe
 # down = home. The first touch of a dimmed screen only wakes it.
@@ -26,6 +28,7 @@ substitutions:
   menu_y0: "142"
   menu_pitch: "56"
   settings_y0: "340"
+  echo_timeout_ms: "5000"   # confirmed target must be reported back within this time
   swipe_min: "70"           # px of travel for a swipe; less is a tap
   edge_dx: "62"             # info page: home / settings icons along the bottom edge
   edge_y: "410"
@@ -50,7 +53,7 @@ display:
       float target = id(ctl_target).has_state() ? id(ctl_target).state : NAN;
       // Show the knob value while it is pending, and right after sending it
       // until HA reports it back.
-      if (id(pending) || (now < id(sent_until) && fabsf(target - id(pending_target)) > 0.01f))
+      if (id(pending) || id(echo_wait))
         target = id(pending_target);
       if (fault) target = ${failsafe_target};
       const int page = id(ui_page);
@@ -130,12 +133,18 @@ display:
           for (float a = -half_span; a <= half_span; a += 0.01f)
             for (int r = 170; r <= 175; r++)
               it.draw_pixel_at(cx + r * sinf(a), cy + r * cosf(a), Color(255, 176, 0));
-        } else if (now < id(sent_until)) {
-          // Confirmed: check mark + "Ingesteld".
+        } else if (id(echo_wait)) {
+          // Confirmed, waiting for the controller (HA / bridge) to report the new target back.
+          it.print(cx, 338, id(font_label), soft, TextAlign::CENTER, "Versturen...");
+        } else if (now < id(set_ok_until)) {
+          // Taken over: check mark + "Ingesteld".
           int x1, y1, w, h;
           it.get_text_bounds(cx + 18, 338, "Ingesteld", id(font_label), TextAlign::CENTER, &x1, &y1, &w, &h);
           it.image(x1 - 20, y1 + h / 2, id(icon_check), ImageAlign::CENTER, white);
           it.print(cx + 18, 338, id(font_label), white, TextAlign::CENTER, "Ingesteld");
+        } else if (now < id(set_fail_until)) {
+          // Not taken over within ${echo_timeout_ms} ms (no connection, or HA refused the action).
+          it.print(cx, 338, id(font_label), Color(255, 176, 0), TextAlign::CENTER, "Niet ingesteld");
         } else if (now < id(cancelled_until)) {
           it.print(cx, 338, id(font_label), Color(255, 176, 0), TextAlign::CENTER, "Niet opgeslagen");
         }
@@ -152,7 +161,8 @@ display:
           // drawn above
         } else if (bottom != nullptr) {
           it.print(cx, 338, id(font_label), soft, TextAlign::CENTER, bottom);
-        } else if (id(pending) || now < id(sent_until) || now < id(cancelled_until)) {
+        } else if (id(pending) || id(echo_wait) || now < id(set_ok_until) || now < id(set_fail_until)
+                   || now < id(cancelled_until)) {
           // feedback drawn above
         } else if (dhw_run) {
           it.print(cx, 338, id(font_label), soft, TextAlign::CENTER, "Warm water bezig");
@@ -465,7 +475,16 @@ globals:
   - id: last_input
     type: uint32_t
     initial_value: "0"
-  - id: sent_until
+  - id: sent_until       # confirmed target: deadline for the controller to report it back
+    type: uint32_t
+    initial_value: "0"
+  - id: echo_wait        # confirmed, new target not reported back yet ("Versturen...")
+    type: bool
+    initial_value: "false"
+  - id: set_ok_until     # "Ingesteld" shown until then
+    type: uint32_t
+    initial_value: "0"
+  - id: set_fail_until   # "Niet ingesteld" shown until then
     type: uint32_t
     initial_value: "0"
   - id: cancelled_until    # "Niet opgeslagen" shown until then
@@ -545,7 +564,9 @@ script:
             case 0:
               if (id(pending)) {
                 id(pending) = false;
-                id(sent_until) = millis() + 5000;
+                id(sent_until) = millis() + ${echo_timeout_ms};
+                id(echo_wait) = true;
+                id(set_ok_until) = id(set_fail_until) = 0;
                 id(press_lock_until) = millis() + 1500;   // a 2nd press / button bounce must not open the menu
                 id(apply_target).execute();
               } else if (millis() < id(press_lock_until)) {
@@ -594,6 +615,22 @@ script:
           id(round_display).update();
 
 interval:
+  # After a confirm: "Ingesteld" only once the controller reports the new target back
+  # (HA climate, the bridge, or the local knob climate); otherwise "Niet ingesteld".
+  - interval: 250ms
+    then:
+      - lambda: |-
+          if (!id(echo_wait)) return;
+          const uint32_t now = millis();
+          if (id(ctl_target).has_state() && fabsf(id(ctl_target).state - id(pending_target)) < 0.01f) {
+            id(echo_wait) = false;
+            id(set_ok_until) = now + 3000;
+            id(round_display).update();
+          } else if ((int32_t) (now - id(sent_until)) >= 0) {
+            id(echo_wait) = false;
+            id(set_fail_until) = now + 4000;
+            id(round_display).update();
+          }
   - interval: 1s
     then:
       - lambda: |-
