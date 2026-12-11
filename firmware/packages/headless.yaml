@@ -1,0 +1,26 @@
+# For a device without a display (the Qube-side bridge): stands in for what
+# ui_nest normally provides to the other packages, so control_qube_master and
+# ha_info can be used unchanged.
+#   - round_display: an internal dummy component (they only ask it to redraw)
+#   - the globals ui_nest owns that control_qube_master reads/writes
+
+sensor:
+  - platform: template
+    id: round_display
+    internal: true
+    update_interval: never
+    lambda: "return NAN;"
+
+globals:
+  - id: pending_target
+    type: float
+    initial_value: "20.5"
+  - id: room_fault
+    type: bool
+    initial_value: "false"
+  - id: fs_demand
+    type: bool
+    initial_value: "false"
+  - id: fs_mode
+    type: int
+    initial_value: "0"

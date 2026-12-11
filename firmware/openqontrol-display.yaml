@@ -1,0 +1,27 @@
+# OpenQontrol remote setup, living-room side: the DISPLAY (MaTouch + sensor board on
+# its I2C port, no backpack, e.g. in the desk stand). It operates the bridge next to
+# the Qube over the direct Wi-Fi link (link_display); HA is optional.
+# Pair with openqontrol-bridge.yaml.
+#
+# secrets.yaml needs: wifi_ssid, wifi_password, wifi_ap_password,
+# api_encryption_key, ota_password, openqontrol_link_key (random, the same on both).
+
+substitutions:
+  name: openqontrol-display
+  friendly_name: OpenQontrol Display
+  link_bridge_name: openqontrol-bridge
+  outside_temp_entity: sensor.qube_temp_outside
+  supply_temp_entity: sensor.qube_temp_supply
+  hp_status_entity: sensor.qube_status_heatpump
+  dhw_temp_entity: sensor.qube_temp_dhw
+  temp_offset: "0.0"
+  wifi_output_power: 8.5dB
+
+packages:
+  board: !include packages/board_matouch_rotary_21.yaml
+  sensor: !include packages/sensor_sht45.yaml
+  info: !include packages/ha_info.yaml
+  control: !include packages/link_display.yaml
+  ui: !include packages/ui_nest.yaml
+  # Only with the STCC4 fitted on the sensor board ("with-co2" variant):
+  # co2: !include packages/sensor_stcc4.yaml

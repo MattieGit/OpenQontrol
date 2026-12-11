@@ -3,8 +3,10 @@
 # pending setpoint that a PRESS confirms (no press within 10 s = cancelled,
 # so a bump never changes the heating). Press without a pending change = menu.
 # Touch: wake / flip between home and info; taps never change the setpoint.
-# Menu: heating on/off, "Extra warm water" (ha_info), Info, back. Info page: room,
-# CO2 (with sensor_stcc4), outside, heat pump status, supply and hot-water temperature.
+# Menu: heating on/off, "Extra warm water" (ha_info), Info, back. Info page (Nest
+# style): heat pump status as a coloured line at the top, then a grid of tiles (large
+# value, small grey label): room, humidity, CO2 (with sensor_stcc4), outside, supply,
+# hot water; "GEEN VERBINDING MET HA" only when HA is offline.
 # CO2 above the alert threshold (sensor_stcc4): small amber CO2 icon on the home screen. A room-sensor fault
 # (control_qube_master failsafe) shows "STORING" / "Sensorfout" and the failsafe
 # target; the knob then does not change the target.
@@ -164,76 +166,61 @@ display:
         }
         it.print(cx, 400, id(font_label), Color(110, 110, 110), TextAlign::CENTER, "Draai en druk");
       } else {
-        it.print(cx, 100, id(font_label), Color(150, 150, 150), TextAlign::CENTER, "INFO");
+        // Info page (Nest style): the heat pump status as a coloured line at the top,
+        // then a fixed grid of tiles (large light value, small grey label in capitals
+        // below), two per row; an odd last tile is centred.
+        const Color grey(150, 150, 150), amber(255, 176, 0);
         auto status_nl = [](const std::string &s) -> const char * {
-          if (s == "standby") return "stand-by";
-          if (s == "heating") return "verwarmen";
-          if (s == "heating_dhw") return "warm water";
-          if (s == "cooling") return "koelen";
-          if (s == "compressor_startup") return "opstarten";
-          if (s == "compressor_shutdown") return "afschakelen";
-          if (s == "alarm") return "storing";
-          return s.c_str();
+          if (s == "standby") return "STAND-BY";
+          if (s == "heating") return "VERWARMEN";
+          if (s == "heating_dhw") return "WARM WATER";
+          if (s == "cooling") return "KOELEN";
+          if (s == "compressor_startup") return "OPSTARTEN";
+          if (s == "compressor_shutdown") return "AFSCHAKELEN";
+          if (s == "alarm") return "STORING";
+          return "";
         };
-        char t[12];
-        const bool have_co2 = !std::isnan(id(co2_ppm));
-        const int step = have_co2 ? 41 : 45;
-        int y = have_co2 ? 132 : 145;
-        if (fault) {
-          it.print(cx, y, id(font_info), Color(255, 176, 0), TextAlign::CENTER, "Binnen: sensorfout");
-        } else if (!std::isnan(room)) {
-          fmt1(room, t, sizeof(t));
-          if (id(room_humidity).has_state()) {
-            // Humidity after a water-drop icon (as in HA), centred as one line.
-            char hum[8];
-            snprintf(buf, sizeof(buf), "Binnen %s° · ", t);
-            snprintf(hum, sizeof(hum), "%.0f%%", id(room_humidity).state);
-            int bx, by, w1, w2, bh;
-            it.get_text_bounds(0, y, buf, id(font_info), TextAlign::CENTER_LEFT, &bx, &by, &w1, &bh);
-            it.get_text_bounds(0, y, hum, id(font_info), TextAlign::CENTER_LEFT, &bx, &by, &w2, &bh);
-            const int x0 = cx - (w1 + 30 + w2) / 2;
-            it.print(x0, y, id(font_info), white, TextAlign::CENTER_LEFT, buf);
-            it.image(x0 + w1 + 14, y, id(icon_humidity), ImageAlign::CENTER, white);
-            it.print(x0 + w1 + 30, y, id(font_info), white, TextAlign::CENTER_LEFT, hum);
-          } else {
-            snprintf(buf, sizeof(buf), "Binnen %s°", t);
-            it.print(cx, y, id(font_info), white, TextAlign::CENTER, buf);
-          }
-        }
-        y += step;
-        if (have_co2) {
-          snprintf(buf, sizeof(buf), id(co2_alert) ? "CO2 %.0f ppm · ventileren" : "CO2 %.0f ppm", id(co2_ppm));
-          it.print(cx, y, id(font_info), id(co2_alert) ? Color(255, 176, 0) : white, TextAlign::CENTER, buf);
-          y += step;
-        }
-        if (have_out) {
-          fmt1(id(outside_temp).state, t, sizeof(t));
-          snprintf(buf, sizeof(buf), "Buiten %s°", t);
-        } else {
-          snprintf(buf, sizeof(buf), "Buiten --");
-        }
-        it.print(cx, y, id(font_info), have_out ? white : Color(150, 150, 150), TextAlign::CENTER, buf);
-        y += step;
         if (id(hp_status).has_state()) {
-          snprintf(buf, sizeof(buf), "Warmtepomp: %s", status_nl(id(hp_status).state));
-          it.print(cx, y, id(font_info), white, TextAlign::CENTER, buf);
+          const std::string &hs = id(hp_status).state;
+          const Color sc = hs == "heating" ? Color(255, 120, 40) : hs == "heating_dhw" ? Color(90, 170, 255)
+                         : hs == "alarm" ? amber : grey;
+          snprintf(buf, sizeof(buf), "WARMTEPOMP · %s", status_nl(hs));
+          it.print(cx, 98, id(font_label), sc, TextAlign::CENTER, buf);
+        } else {
+          it.print(cx, 98, id(font_label), grey, TextAlign::CENTER, "INFO");
         }
-        y += step;
-        if (id(supply_temp).has_state()) {
-          fmt1(id(supply_temp).state, t, sizeof(t));
-          snprintf(buf, sizeof(buf), "Aanvoer %s°", t);
-          it.print(cx, y, id(font_info), white, TextAlign::CENTER, buf);
+        struct Tile { std::string value; const char *label; Color vc; Color lc; };
+        std::vector<Tile> tiles;
+        char t[16];
+        auto deg = [&](float v) { fmt1(v, t, sizeof(t)); return std::string(t) + "°"; };
+        if (fault) tiles.push_back({"--", "SENSORFOUT", amber, amber});
+        else tiles.push_back({std::isnan(room) ? "--" : deg(room), "BINNEN", white, grey});
+        if (id(room_humidity).has_state() && !std::isnan(id(room_humidity).state)) {
+          snprintf(t, sizeof(t), "%.0f%%", id(room_humidity).state);
+          tiles.push_back({t, "VOCHT", white, grey});
         }
-        y += step;
-        if (!std::isnan(id(dhw_temp).state)) {
-          fmt1(id(dhw_temp).state, t, sizeof(t));
-          const bool run = id(hp_status).has_state() && id(hp_status).state == "heating_dhw";
-          snprintf(buf, sizeof(buf), run ? "Warm water %s° · bezig" : "Warm water %s°", t);
-          it.print(cx, y, id(font_info), white, TextAlign::CENTER, buf);
+        if (!std::isnan(id(co2_ppm))) {
+          snprintf(t, sizeof(t), "%.0f", id(co2_ppm));
+          tiles.push_back({t, id(co2_alert) ? "CO2 · LUCHTEN" : "CO2 PPM", id(co2_alert) ? amber : white, id(co2_alert) ? amber : grey});
         }
-        y += have_co2 ? 46 : 50;
-        snprintf(buf, sizeof(buf), "%s", online ? "Home Assistant: verbonden" : "Home Assistant: geen verbinding");
-        it.print(cx, y, id(font_label), Color(150, 150, 150), TextAlign::CENTER, buf);
+        tiles.push_back({have_out ? deg(id(outside_temp).state) : "--", "BUITEN", have_out ? white : grey, grey});
+        if (id(supply_temp).has_state() && !std::isnan(id(supply_temp).state))
+          tiles.push_back({deg(id(supply_temp).state), "AANVOER", white, grey});
+        if (!std::isnan(id(dhw_temp).state))
+          tiles.push_back({deg(id(dhw_temp).state), "WARM WATER", white, grey});
+        const int n = std::min((int) tiles.size(), 6);
+        const int rows = (n + 1) / 2;
+        const int pitch = 88;
+        const int y0 = 240 - (rows - 1) * pitch / 2 + 6;    // value centre of the first row
+        for (int i = 0; i < n; i++) {
+          const int row = i / 2;
+          const bool alone = (i == n - 1) && (n % 2 == 1);
+          const int x = alone ? cx : (i % 2 == 0 ? cx - 98 : cx + 98);
+          const int y = y0 + row * pitch;
+          it.print(x, y, id(font_tile), tiles[i].vc, TextAlign::CENTER, tiles[i].value.c_str());
+          it.print(x, y + 40, id(font_label), tiles[i].lc, TextAlign::CENTER, tiles[i].label);
+        }
+        if (!online) it.print(cx, 418, id(font_label), amber, TextAlign::CENTER, "GEEN VERBINDING MET HA");
       }
 
 touchscreen:
@@ -270,11 +257,6 @@ image:
     resize: 30x30
     type: BINARY
     transparency: chroma_key
-  - file: mdi:water-percent
-    id: icon_humidity
-    resize: 26x26
-    type: BINARY
-    transparency: chroma_key
 
 font:
   - file: "gfonts://Roboto@300"
@@ -302,11 +284,11 @@ font:
     size: 24
     bpp: 4
     glyphs: " ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789,.:%°-·"
-  - file: "gfonts://Roboto@400"
-    id: font_info
-    size: 30
+  - file: "gfonts://Roboto@300"
+    id: font_tile
+    size: 52
     bpp: 4
-    glyphs: " ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789,.:%°-·"
+    glyphs: "0123456789,-°%"
   - file: "gfonts://Roboto@400"
     id: font_menu
     size: 34

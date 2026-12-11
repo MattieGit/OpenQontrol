@@ -1,0 +1,184 @@
+# Direct link, bridge side: the Qube-side bridge (XIAO + backpack, control_qube_master)
+# and the living-room display (link_display) talk to each other over UDP on the
+# normal Wi-Fi network, encrypted (ESPHome packet_transport), without Home Assistant.
+# HA keeps its own API connection to both devices alongside.
+#
+# Display -> bridge: room temperature + humidity (the display's sensor board), and
+#   commands: a target + heat on/off with a sequence number. The bridge applies a
+#   command once, when the sequence number changes and the target is valid.
+# Bridge -> display: thermostat target, heat on/off, heating, failsafe state, and the
+#   outside / hot-water temperatures (the Qube's own values over RS485, HA fallback).
+#
+# The thermostat itself (knob_climate, control_qube_master) runs on the BRIDGE, so the
+# Qube keeps being controlled when the display or HA is away. The room readings count
+# as missing after ${link_timeout_s} s without a packet; control_qube_master's
+# room-sensor failsafe then takes over (HA fallback sensor, else the weather curve).
+#
+# Needs: headless, ha_info, control_qube_master. Replaces sensor_sht45 (it provides
+# room_temp, room_humidity, room_valid_at and room_streak).
+# Secret: openqontrol_link_key (the same random string on both devices).
+
+substitutions:
+  link_display_name: openqontrol-display   # the display's ESPHome name
+  link_addresses: 255.255.255.255           # or the display's fixed IP
+  link_timeout_s: "120"
+  room_min: "5"
+  room_max: "35"
+
+udp:
+  addresses: ["${link_addresses}"]
+
+packet_transport:
+  - platform: udp
+    id: oq_link
+    update_interval: 5s
+    rolling_code_enable: true
+    encryption: !secret openqontrol_link_key
+    providers:
+      - name: ${link_display_name}
+        encryption: !secret openqontrol_link_key
+    sensors:
+      - link_target
+      - link_outside
+      - link_dhw
+    binary_sensors:
+      - link_heat_on
+      - link_heating
+      - link_room_fault
+
+globals:
+  - id: room_valid_at      # millis() of the last plausible room reading (as sensor_sht45)
+    type: uint32_t
+    initial_value: "0"
+  - id: room_streak
+    type: int
+    initial_value: "0"
+  - id: link_temp_at       # millis() of the last received room temperature
+    type: uint32_t
+    initial_value: "0"
+  - id: link_hum_at
+    type: uint32_t
+    initial_value: "0"
+  - id: link_cmd_seen      # last command sequence number taken over (NAN = none yet)
+    type: float
+    initial_value: "NAN"
+
+sensor:
+  # --- from the display ---
+  - platform: packet_transport
+    id: link_rx_temp
+    provider: ${link_display_name}
+    remote_id: room_temp
+    internal: true
+    on_value:
+      - lambda: "id(link_temp_at) = millis();"
+  - platform: packet_transport
+    id: link_rx_hum
+    provider: ${link_display_name}
+    remote_id: room_humidity
+    internal: true
+    on_value:
+      - lambda: "id(link_hum_at) = millis();"
+  - platform: packet_transport
+    id: link_rx_cmd_target
+    provider: ${link_display_name}
+    remote_id: link_cmd_target
+    internal: true
+  - platform: packet_transport
+    id: link_rx_cmd_seq
+    provider: ${link_display_name}
+    remote_id: link_cmd_seq
+    internal: true
+
+  # Room readings for the thermostat: the display's values while they are fresh.
+  - platform: template
+    id: room_temp
+    name: "Temperature"
+    device_class: temperature
+    state_class: measurement
+    unit_of_measurement: "°C"
+    accuracy_decimals: 1
+    update_interval: 10s
+    lambda: |-
+      const float v = id(link_rx_temp).state;
+      const bool fresh = id(link_temp_at) != 0 && millis() - id(link_temp_at) < ${link_timeout_s} * 1000UL;
+      return (fresh && !std::isnan(v) && v >= ${room_min} && v <= ${room_max}) ? v : NAN;
+    on_value:
+      - lambda: |-
+          if (!std::isnan(x)) { id(room_valid_at) = millis(); if (id(room_streak) < 100) id(room_streak)++; }
+          else id(room_streak) = 0;
+  - platform: template
+    id: room_humidity
+    name: "Humidity"
+    device_class: humidity
+    state_class: measurement
+    unit_of_measurement: "%"
+    accuracy_decimals: 0
+    update_interval: 10s
+    lambda: |-
+      const float v = id(link_rx_hum).state;
+      const bool fresh = id(link_hum_at) != 0 && millis() - id(link_hum_at) < ${link_timeout_s} * 1000UL;
+      return (fresh && !std::isnan(v) && v >= 0 && v <= 100) ? v : NAN;
+
+  # --- to the display ---
+  - platform: template
+    id: link_target
+    internal: true
+    update_interval: 5s
+    lambda: "return id(knob_climate).target_temperature;"
+  - platform: template
+    id: link_outside
+    internal: true
+    update_interval: 10s
+    lambda: "return id(outside_temp).state;"
+  - platform: template
+    id: link_dhw
+    internal: true
+    update_interval: 10s
+    lambda: "return id(dhw_temp).state;"
+
+binary_sensor:
+  - platform: packet_transport
+    id: link_rx_cmd_heat
+    provider: ${link_display_name}
+    remote_id: link_cmd_heat
+    internal: true
+  - platform: template
+    id: link_heat_on
+    internal: true
+    lambda: "return id(knob_climate).mode != climate::CLIMATE_MODE_OFF;"
+  - platform: template
+    id: link_heating
+    internal: true
+    lambda: |-
+      if (id(room_fault)) return id(fs_demand);
+      return id(knob_climate).action == climate::CLIMATE_ACTION_HEATING;
+  - platform: template
+    id: link_room_fault
+    internal: true
+    lambda: "return id(room_fault);"
+  - platform: template
+    name: "Display connected"
+    device_class: connectivity
+    entity_category: diagnostic
+    lambda: |-
+      return id(link_temp_at) != 0 && millis() - id(link_temp_at) < ${link_timeout_s} * 1000UL;
+
+interval:
+  # Commands from the display: apply once per new sequence number.
+  - interval: 500ms
+    then:
+      - lambda: |-
+          const float seq = id(link_rx_cmd_seq).state;
+          if (!id(link_rx_cmd_seq).has_state() || std::isnan(seq)) return;
+          if (std::isnan(id(link_cmd_seen))) { id(link_cmd_seen) = seq; return; }   // first packet after boot
+          if (seq == id(link_cmd_seen)) return;
+          id(link_cmd_seen) = seq;
+          const float t = id(link_rx_cmd_target).state;
+          if (std::isnan(t) || t < 15.0f || t > 25.0f) return;   // display just booted: no command
+          const bool heat = id(link_rx_cmd_heat).state;
+          auto call = id(knob_climate).make_call();
+          call.set_target_temperature(t);
+          call.set_mode(heat ? climate::CLIMATE_MODE_HEAT : climate::CLIMATE_MODE_OFF);
+          call.perform();
+          ESP_LOGI("link", "display command %.0f: target %.1f, %s", seq, t, heat ? "heat" : "off");

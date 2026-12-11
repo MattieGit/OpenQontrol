@@ -1,0 +1,171 @@
+# Direct link, display side: control package for a display WITHOUT a backpack that
+# operates the Qube-side bridge (link_bridge) over UDP on the normal Wi-Fi network,
+# encrypted (ESPHome packet_transport), without Home Assistant. HA keeps its own API
+# connection alongside. Use instead of control_ha / control_qube_master.
+#
+# Sends the room temperature + humidity of the sensor board, and every confirmed knob
+# action as a command (target, heat on/off, sequence number). Shows what the bridge
+# reports: its target, heat on/off, heating, failsafe, outside / hot-water temperature.
+# Without packets from the bridge for ${link_timeout_s} s: "Bridge connected" goes off
+# and the outside / hot-water values fall back to HA.
+#
+# Needs: sensor_sht45 (room_temp, room_humidity), ha_info, ui_nest.
+# Secret: openqontrol_link_key (the same random string on both devices).
+
+substitutions:
+  link_bridge_name: openqontrol-bridge     # the bridge's ESPHome name
+  link_addresses: 255.255.255.255           # or the bridge's fixed IP
+  link_timeout_s: "120"
+
+udp:
+  addresses: ["${link_addresses}"]
+
+packet_transport:
+  - platform: udp
+    id: oq_link
+    update_interval: 5s
+    rolling_code_enable: true
+    encryption: !secret openqontrol_link_key
+    providers:
+      - name: ${link_bridge_name}
+        encryption: !secret openqontrol_link_key
+    sensors:
+      - room_temp
+      - room_humidity
+      - link_cmd_target
+      - link_cmd_seq
+    binary_sensors:
+      - link_cmd_heat
+
+globals:
+  - id: link_rx_at         # millis() of the last packet from the bridge
+    type: uint32_t
+    initial_value: "0"
+  - id: link_seq
+    type: uint32_t
+    initial_value: "0"
+
+esphome:
+  on_boot:
+    - priority: 600
+      then:
+        - lambda: "id(link_seq) = esp_random() % 100000;"   # never reuse the numbers of a previous boot
+
+script:
+  # The UI's control interface (same ids as control_ha / control_qube_master).
+  - id: send_cmd
+    parameters:
+      target: float
+      heat_on: bool
+    then:
+      - lambda: |-
+          id(link_cmd_target).publish_state(target);
+          id(link_cmd_heat).publish_state(heat_on);
+          id(link_seq)++;
+          id(link_cmd_seq).publish_state(id(link_seq));
+          ESP_LOGI("link", "command %u: target %.1f, %s", id(link_seq), target, heat_on ? "heat" : "off");
+      - component.update: oq_link
+  - id: apply_target
+    then:
+      - script.execute:
+          id: send_cmd
+          target: !lambda "return id(pending_target);"
+          heat_on: !lambda 'return !(id(ctl_mode).has_state() && id(ctl_mode).state == "off");'
+  - id: set_heating
+    parameters:
+      heat_on: bool
+    then:
+      - script.execute:
+          id: send_cmd
+          target: !lambda "return id(ctl_target).has_state() ? id(ctl_target).state : id(pending_target);"
+          heat_on: !lambda "return heat_on;"
+
+sensor:
+  - platform: template
+    id: link_cmd_target
+    internal: true
+    update_interval: never
+  - platform: template
+    id: link_cmd_seq
+    internal: true
+    update_interval: never
+  # From the bridge
+  - platform: packet_transport
+    id: ctl_target
+    provider: ${link_bridge_name}
+    remote_id: link_target
+    internal: true
+    on_value:
+      - lambda: "id(link_rx_at) = millis();"
+      - component.update: round_display
+  - platform: packet_transport
+    id: link_rx_outside
+    provider: ${link_bridge_name}
+    remote_id: link_outside
+    internal: true
+  - platform: packet_transport
+    id: link_rx_dhw
+    provider: ${link_bridge_name}
+    remote_id: link_dhw
+    internal: true
+  # Outside / hot water: the bridge's values (the Qube's own, over RS485) while the
+  # link is up, else ha_info's HA values.
+  - id: !extend outside_temp
+    lambda: |-
+      const bool up = id(link_rx_at) != 0 && millis() - id(link_rx_at) < ${link_timeout_s} * 1000UL;
+      const float b = id(link_rx_outside).state;
+      if (up && !std::isnan(b) && b >= -35 && b <= 45) return b;
+      const float v = id(ha_outside_temp).state;
+      return (id(ha_outside_temp).has_state() && !std::isnan(v) && v >= -35 && v <= 45) ? v : NAN;
+  - id: !extend dhw_temp
+    lambda: |-
+      const bool up = id(link_rx_at) != 0 && millis() - id(link_rx_at) < ${link_timeout_s} * 1000UL;
+      const float b = id(link_rx_dhw).state;
+      if (up && !std::isnan(b) && b >= 5 && b <= 90) return b;
+      const float v = id(ha_dhw_temp).state;
+      return (id(ha_dhw_temp).has_state() && !std::isnan(v) && v >= 5 && v <= 90) ? v : NAN;
+
+text_sensor:
+  - platform: template
+    id: ctl_mode
+    internal: true
+    update_interval: never
+  - platform: template
+    id: ctl_action
+    internal: true
+    update_interval: never
+
+binary_sensor:
+  - platform: template
+    id: link_cmd_heat
+    internal: true
+  - platform: packet_transport
+    id: link_rx_heat_on
+    provider: ${link_bridge_name}
+    remote_id: link_heat_on
+    internal: true
+    on_state:
+      - lambda: 'id(ctl_mode).publish_state(x ? "heat" : "off");'
+      - component.update: round_display
+  - platform: packet_transport
+    id: link_rx_heating
+    provider: ${link_bridge_name}
+    remote_id: link_heating
+    internal: true
+    on_state:
+      - lambda: 'id(ctl_action).publish_state(x ? "heating" : "idle");'
+      - component.update: round_display
+  - platform: packet_transport
+    id: link_rx_room_fault
+    provider: ${link_bridge_name}
+    remote_id: link_room_fault
+    internal: true
+    on_state:
+      - lambda: "id(room_fault) = x;"
+      - component.update: round_display
+  - platform: template
+    name: "Bridge connected"
+    device_class: connectivity
+    entity_category: diagnostic
+    lambda: |-
+      return id(link_rx_at) != 0 && millis() - id(link_rx_at) < ${link_timeout_s} * 1000UL;

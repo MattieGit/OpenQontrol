@@ -1,0 +1,28 @@
+# OpenQontrol remote setup, Qube side: the BRIDGE (Seeed XIAO ESP32-S3 + backpack,
+# no display) in the box next to the Qube. It is the thermostat: LinQ emulation over
+# RS485 (control_qube_master), with the room temperature from the living-room display
+# over the direct Wi-Fi link (link_bridge). Pair with openqontrol-display.yaml.
+#
+# secrets.yaml needs: wifi_ssid, wifi_password, wifi_ap_password,
+# api_encryption_key, ota_password, openqontrol_link_key (random, the same on both).
+
+substitutions:
+  name: openqontrol-bridge
+  friendly_name: OpenQontrol Bridge
+  link_display_name: openqontrol-display
+  outside_temp_entity: sensor.qube_temp_outside
+  supply_temp_entity: sensor.qube_temp_supply
+  hp_status_entity: sensor.qube_status_heatpump
+  dhw_temp_entity: sensor.qube_temp_dhw
+  climate_entity: climate.qube_thermostat
+  failsafe_climate_entity: climate.qube_thermostat
+  rs485_rx_inverted: "false"
+
+packages:
+  board: !include packages/board_xiao_esp32s3.yaml
+  headless: !include packages/headless.yaml
+  link: !include packages/link_bridge.yaml
+  info: !include packages/ha_info.yaml
+  control: !include packages/control_qube_master.yaml
+  bus: !include packages/rs485_monitor.yaml
+  backpack: !include packages/backpack_v1.yaml
