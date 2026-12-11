@@ -10,8 +10,10 @@
 //
 // Parts (all without supports):
 //   foot   : foot + neck in one piece, printed upright. Hollow: ballast channels (13 mm wide, bridged), open at the
-//            bottom; the sensor chamber, the cable channel and the neck root stay walled off/solid
-//   bottom : bottom plate, printed flat; 4x M3x8 countersunk into the foot; intake slots under the sensor
+//            bottom; the sensor chamber, the cable channel and the neck root stay walled off/solid. Its underside is
+//            flat, so every rib and boss starts on the bed (no supports, no floating islands)
+//   bottom : bottom plate, full Ø120 disc under the foot, printed flat; 4x M3x8 countersunk into the foot; intake
+//            slots under the sensor
 //   front  : pod front, printed face down     cap: pod back, printed flat
 // Assembly: (1) foot upside down: fill the ballast channels with steel shot (4.5 mm BBs; 76 cm3, ~350 g), level it off,
 //   screw the bottom plate on. (2) satellite cable (PicoBlade 4p <-> JST-SH 4p, 1:1) in through the sensor
@@ -44,7 +46,6 @@ chan_top = [0, -7];       // where it comes out in the cap (pod frame)
 
 /* [Bottom plate + ballast] */
 plate_tb   = 2.4;
-plate_fit  = 0.25;
 slot_w     = 13;          // ballast channel width (bridged ceiling)
 rib        = 2;
 bosses     = [30, 150, 210, 330];   // plate screws, angle around the foot centre
@@ -98,8 +99,9 @@ module ballast_cavity() difference() {
 module foot() {
     difference() {
         union() { foot_body(); neck(); }
-        // recess for the bottom plate
-        translate([0, foot_c, -1]) cylinder(d = foot_d - 2 * foot_wall + 2 * plate_fit, h = plate_tb + 1);
+        // the bottom plate is a full-diameter disc UNDER the foot: cut the foot flat at plate_tb so the ribs, bosses
+        // and neck root all start on the bed (v2 had a plate recess, which left everything inside the rim floating)
+        translate([-foot_d, -foot_d, -1]) cube([2 * foot_d, 2 * foot_d, plate_tb + 1]);
         ballast_cavity();
         neck_channel();
         cable_run();
@@ -118,7 +120,7 @@ module foot() {
 
 module bottom_plate() {
     difference() {
-        translate([0, foot_c, 0]) cylinder(d = foot_d - 2 * foot_wall, h = plate_tb);
+        translate([0, foot_c, 0]) cylinder(d = foot_d, h = plate_tb);
         for (a = bosses) translate([0, foot_c, 0]) rotate([0, 0, a]) translate([boss_r, 0, -1]) {
             cylinder(d = 3.4, h = plate_tb + 2);
             cylinder(d1 = 6.6, d2 = 3.2, h = 1 + 1.7);
@@ -155,7 +157,7 @@ module assembly(explode = 0) {
     if (ghosts) translate([-sat_len / 2, sens_y - sat_w / 2, pocket_h - explode * 0.8]) ghost_satellite();
 }
 
-if (part == "foot") color([0.93, 0.92, 0.88]) foot();
+if (part == "foot") color([0.93, 0.92, 0.88]) translate([0, 0, -plate_tb]) foot();   // on the bed
 else if (part == "bottom") color([0.8, 0.8, 0.78]) bottom_plate();
 else if (part == "ballast") ballast_cavity();
 else if (part == "front") rotate([180, 0, 0]) pod_front();
