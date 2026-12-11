@@ -1,12 +1,12 @@
 // Desk stand, concept A "pedestal" (Nest-style), v2 (2026-12-10): built to stay put when the knob is pressed.
-// The MaTouch in a round pod, tilted back 20°, on a short neck over a Ø120 foot filled with ~330 g of steel shot (72 cm3).
+// The MaTouch in a round pod, tilted back 20°, on a short neck over a Ø120 foot filled with ~320 g of steel shot (70 cm3).
 // The SHT45/STCC4 satellite sits in the front of the foot in its own air path (in through the bottom plate, out
 // through slots in the front edge), ~1 cm below the pod and away from the display's heat.
 // Export with OpenSCAD >= 2025 snapshot, --backend=manifold. PETG, 0.2 mm. Shares matouch_pod.scad.
 //
 // Why it does not tip (estimate): a press on the knob pushes along the display axis, mostly backwards. With the
 // pod low (centre 72 mm), 20° tilt and the foot reaching 65 mm behind the neck, the push needs ~11-13 N (1.1-1.3 kg)
-// to tip it with ~330 g ballast (~12 N with the estimated 260 g of print + MaTouch), ~6 N without. A click needs ~3-5 N. Soft silicone feet stop it sliding.
+// to tip it with ~320 g ballast (~12 N with the estimated 260 g of print + MaTouch), ~6 N without. A click needs ~3-5 N. Soft silicone feet stop it sliding.
 //
 // Parts (all without supports):
 //   foot   : foot + neck in one piece, printed upright. Hollow: ballast channels (13 mm wide, bridged), open at the
@@ -15,14 +15,16 @@
 //   bottom : bottom plate, full Ø120 disc under the foot, printed flat; 4x M3x8 countersunk into the foot; intake
 //            slots under the sensor
 //   front  : pod front, printed face down     cap: pod back, printed flat
-// Assembly: (1) foot upside down: fill the ballast channels with steel shot (4.5 mm BBs; 72 cm3, ~330 g), level it off,
+// Assembly: (1) foot upside down: fill the ballast channels with steel shot (4.5 mm BBs; 70 cm3, ~320 g), level it off,
 //   screw the bottom plate on. (2) satellite cable (PicoBlade 4p <-> JST-SH 4p, 1:1) in through the sensor
 //   chamber and up the neck; satellite pressed into the chamber ceiling (parts down) before the plate goes on.
 //   (3) cap onto the neck pad: 2x M3x8 pan or socket head from inside the cap (an M3x10 would bottom out in the
 //   7 mm pad hole: 1.2 mm floor under the head + 7 mm hole).
 //   (5) satellite cable into the MaTouch, pod front onto the cap: 3x M3x8 countersunk from the back. (6) MaTouch in,
-//   USB-C port at the TOP. (7) a regular USB-C cable through the opening in the cap into the MaTouch, down the groove
-//   at the back of the neck.
+//   USB-C port at the TOP. (7) a regular USB-C cable (plug overmold up to ~12 x 7 mm): BEFORE the bottom plate goes
+//   on, thread its MaTouch end in through the opening at the back edge, along the tunnel in the bottom and up
+//   through the slot behind the neck; then up the groove at the back of the neck, through the cap opening into
+//   the MaTouch.
 //   (8) 4 silicone bumpers (Ø12, 3 mm) in the recesses of the bottom plate.
 
 include <matouch_pod.scad>
@@ -44,8 +46,11 @@ pad_y0   = -22;
 pad_screws = [[-8, -14], [8, -14]];
 chan_d   = 8;             // cable channel up the neck (the PicoBlade/JST-SH plugs pass through)
 chan_top = [0, -7];       // where it comes out in the cap (pod frame)
-usb_w    = 8;             // USB cable groove: down the back of the neck, over the foot to the back edge
+usb_w    = 8;             // USB cable: groove down the back of the neck (w x d) ...
 usb_d    = 4;
+usb_slot = [14, 20];      // ... straight down through a slot in the foot top behind the neck (x, y) ...
+usb_tun  = [14, 8];       // ... and through a tunnel along the bottom (w, h; floor = bottom plate) out at the back
+usb_y0   = neck_y + neck_dd / 2 - 4;   // where the groove / slot / tunnel start (y)
 
 /* [Bottom plate + ballast] */
 plate_tb   = 2.4;
@@ -90,9 +95,8 @@ module keepout() {
     translate([-chan_d / 2 - 2.5, sens_y, 0]) cube([chan_d + 5, neck_y - sens_y + chan_d, 20]);
     translate([0, neck_y, 0]) scale([neck_w / neck_dd, 1, 1]) cylinder(d = neck_dd + 6, h = 20);
     for (a = bosses) translate([0, foot_c, 0]) rotate([0, 0, a]) translate([boss_r, 0, 0]) cylinder(d = 9, h = 20);
-    // solid under the USB groove (4 mm deep, deeper than the 3 mm top skin) + 2 mm walls; v2 left it open
-    // into the ballast channels
-    translate([-usb_w / 2 - 2, neck_y + neck_dd / 2 - 4, 0]) cube([usb_w + 4, 80, 20]);
+    // USB slot + tunnel with 2 mm walls (no ballast there)
+    translate([-usb_tun[0] / 2 - 2, usb_y0 - 2, 0]) cube([usb_tun[0] + 4, 100, 20]);
 }
 module ballast_cavity() difference() {
     intersection() {
@@ -119,8 +123,12 @@ module foot() {
         for (a = bosses) translate([0, foot_c, 0]) rotate([0, 0, a]) translate([boss_r, 0, -1]) cylinder(d = screw_hole, h = cav_z1);
         // pad screws (M3 self-tapping, from inside the cap)
         for (p = pad_screws) pod_place(elev, pod_c) translate([p[0], p[1], pod_back - pad[2] + 1]) cylinder(d = screw_hole, h = pad[2]);
-        // USB cable: groove down the back of the neck and over the foot to the back edge
-        translate([-usb_w / 2, neck_y + neck_dd / 2 - 4, foot_h - usb_d]) cube([usb_w, 80, 100]);
+        // USB cable: groove down the back of the neck, straight down through a slot in the foot top, then a
+        // tunnel along the bottom (closed by the bottom plate) to an opening in the back edge. The foot top
+        // stays closed apart from the slot.
+        translate([-usb_w / 2, usb_y0, foot_h]) cube([usb_w, 40, 100]);
+        translate([-usb_slot[0] / 2, usb_y0, plate_tb]) cube([usb_slot[0], usb_slot[1], foot_h]);
+        translate([-usb_tun[0] / 2, usb_y0, -1]) cube([usb_tun[0], 100, plate_tb + usb_tun[1] + 1]);
     }
 }
 
