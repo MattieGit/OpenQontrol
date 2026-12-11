@@ -2,8 +2,11 @@
 # Knob: the first turn/press only wakes the screen; turning then changes a
 # pending setpoint that a PRESS confirms (no press within 10 s = cancelled,
 # so a bump never changes the heating). Press without a pending change = menu.
-# Touch: wake / flip between home and info; taps never change the setpoint.
-# Menu: heating on/off, "Extra warm water" (ha_info), Info, back. Info page (Nest
+# Touch: tap confirms a pending knob change (never sets a temperature by itself), taps
+# the menu / settings rows, swipes left/right between home, info and settings, swipe
+# down = home. The first touch of a dimmed screen only wakes it.
+# Menu: heating on/off, "Extra warm water" (ha_info), Info, Settings, back. Settings:
+# Wi-Fi, IP, HA connection, sensor offset, ESPHome version; brightness (100/70/40 %). Info page (Nest
 # style): heat pump status as a coloured line at the top, then a grid of tiles (large
 # value, small grey label): room, humidity, CO2 (with sensor_stcc4), outside, supply,
 # hot water; "GEEN VERBINDING MET HA" only when HA is offline.
@@ -17,6 +20,11 @@
 
 substitutions:
   failsafe_target: "20.0"   # shown during a room-sensor fault (control_qube_master)
+  # Row geometry, shared by drawing and touch hit-testing
+  menu_y0: "142"
+  menu_pitch: "56"
+  settings_y0: "340"
+  swipe_min: "70"           # px of travel for a swipe; less is a tap
 
 display:
   - id: !extend round_display
@@ -112,7 +120,7 @@ display:
         } else if (id(pending)) {
           // Hint in white + countdown arc at the bottom: shrinks to nothing
           // when the 10 s run out and the change is dropped.
-          it.print(cx, 338, id(font_label), white, TextAlign::CENTER, "Druk om te bevestigen");
+          it.print(cx, 338, id(font_label), white, TextAlign::CENTER, "Druk of tik om te bevestigen");
           const float left = std::max(0.0f, 1.0f - (float) (now - id(last_input)) / 10000.0f);
           const float half_span = 0.70f * left;   // radians each side of the bottom
           for (float a = -half_span; a <= half_span; a += 0.01f)
@@ -152,20 +160,20 @@ display:
         }
       } else if (page == 1) {
         it.print(cx, 112, id(font_label), Color(150, 150, 150), TextAlign::CENTER, "MENU");
-        const char *items[4] = {off ? "Verwarming: uit" : "Verwarming: aan", "Extra warm water", "Info", "Terug"};
-        for (int i = 0; i < 4; i++) {
-          const int y = 165 + i * 64;
+        const char *items[5] = {off ? "Verwarming: uit" : "Verwarming: aan", "Extra warm water", "Info", "Instellingen", "Terug"};
+        for (int i = 0; i < 5; i++) {
+          const int y = ${menu_y0} + i * ${menu_pitch};
           const bool sel = id(menu_sel) == i;
           if (sel) {
             const Color pill(55, 55, 55);
-            it.filled_rectangle(cx - 130, y - 28, 260, 56, pill);
-            it.filled_circle(cx - 130, y, 28, pill);
-            it.filled_circle(cx + 130, y, 28, pill);
+            it.filled_rectangle(cx - 130, y - 25, 260, 50, pill);
+            it.filled_circle(cx - 130, y, 25, pill);
+            it.filled_circle(cx + 130, y, 25, pill);
           }
           it.print(cx, y, id(font_menu), sel ? white : Color(140, 140, 140), TextAlign::CENTER, items[i]);
         }
-        it.print(cx, 400, id(font_label), Color(110, 110, 110), TextAlign::CENTER, "Draai en druk");
-      } else {
+        it.print(cx, 418, id(font_label), Color(110, 110, 110), TextAlign::CENTER, "Draai en druk, of tik");
+      } else if (page == 2) {
         // Info page (Nest style): the heat pump status as a coloured line at the top,
         // then a fixed grid of tiles (large light value, small grey label in capitals
         // below), two per row; an odd last tile is centred.
@@ -221,17 +229,98 @@ display:
           it.print(x, y + 40, id(font_label), tiles[i].lc, TextAlign::CENTER, tiles[i].label);
         }
         if (!online) it.print(cx, 418, id(font_label), amber, TextAlign::CENTER, "GEEN VERBINDING MET HA");
+      } else {
+        // Settings page: status rows as a two-column table (grey label right-aligned
+        // left of the centre, white value left-aligned right of it), then two
+        // selectable rows (knob or tap): brightness and back.
+        const Color grey(150, 150, 150);
+        it.print(cx, 98, id(font_label), grey, TextAlign::CENTER, "INSTELLINGEN");
+        char v[40];
+        auto row = [&](int y, const char *label, const char *value, Color vc) {
+          it.print(cx - 10, y, id(font_label), grey, TextAlign::CENTER_RIGHT, label);
+          it.print(cx + 10, y, id(font_label), vc, TextAlign::CENTER_LEFT, value);
+        };
+        int y = 148;
+        const float rssi = wifi::global_wifi_component->wifi_rssi();
+        snprintf(v, sizeof(v), "%.0f dBm", rssi);
+        row(y, "Wi-Fi", v, rssi < -75 ? Color(255, 176, 0) : white); y += 34;
+        const auto ips = wifi::global_wifi_component->wifi_sta_ip_addresses();
+        ips[0].str_to(v);   // v is >= network::IP_ADDRESS_BUFFER_SIZE
+        row(y, "IP", v, white); y += 34;
+        row(y, "Home Assistant", online ? "verbonden" : "geen verbinding", online ? white : Color(255, 176, 0)); y += 34;
+        snprintf(v, sizeof(v), "%.1f", (float) ${temp_offset});
+        for (char *q = v; *q; q++) if (*q == '.') *q = ',';
+        strncat(v, "°", sizeof(v) - strlen(v) - 1);
+        row(y, "Sensor-offset", v, white); y += 34;
+        row(y, "ESPHome", ESPHOME_VERSION, white);
+        const char *items[2] = {nullptr, "Terug"};
+        snprintf(v, sizeof(v), "Helderheid %d%%", (int) roundf(id(bright_full) * 100));
+        items[0] = v;
+        for (int i = 0; i < 2; i++) {
+          const int yy = ${settings_y0} + i * ${menu_pitch};
+          const bool sel = id(settings_sel) == i;
+          if (sel) {
+            const Color pill(55, 55, 55);
+            it.filled_rectangle(cx - 130, yy - 25, 260, 50, pill);
+            it.filled_circle(cx - 130, yy, 25, pill);
+            it.filled_circle(cx + 130, yy, 25, pill);
+          }
+          it.print(cx, yy, id(font_menu), sel ? white : Color(140, 140, 140), TextAlign::CENTER, items[i]);
+        }
       }
 
 touchscreen:
   - id: !extend touch
+    # Gestures, decided on release. The first touch of a dimmed screen only wakes it.
+    #   swipe left/right (> ${swipe_min} px): home <-> info <-> settings; swipe down: home
+    #   tap: home with a pending change = confirm (as the knob press; a tap never sets
+    #        a temperature by itself); home otherwise = info; menu = the tapped item;
+    #        info = home; settings = the tapped row (brightness / back)
     on_touch:
       - lambda: |-
-          const bool was_dimmed = id(dimmed);
+          id(touch_woke) = id(dimmed);
+          id(touch_x0) = id(touch_x1) = touch.x;
+          id(touch_y0) = id(touch_y1) = touch.y;
           id(wake).execute();
-          if (was_dimmed) return;
-          if (id(ui_page) == 0) id(ui_page) = 2;
-          else if (id(ui_page) == 2) id(ui_page) = 0;
+    on_update:
+      - lambda: |-
+          for (auto &t : touches) { id(touch_x1) = t.x; id(touch_y1) = t.y; }
+    on_release:
+      - lambda: |-
+          if (id(touch_woke)) { id(round_display).update(); return; }
+          const int dx = id(touch_x1) - id(touch_x0), dy = id(touch_y1) - id(touch_y0);
+          const int ax = abs(dx), ay = abs(dy);
+          int &page = id(ui_page);
+          if (ax > ${swipe_min} && ax > ay) {
+            // pages in swipe order: home 0, info 2, settings 3 (the menu is knob-only)
+            const int order[3] = {0, 2, 3};
+            int k = page == 2 ? 1 : page == 3 ? 2 : 0;
+            k = dx < 0 ? std::min(2, k + 1) : std::max(0, k - 1);
+            if (page == 0 && id(pending)) { id(round_display).update(); return; }   // finish or let it time out
+            page = order[k];
+            if (page == 3) id(settings_sel) = 0;
+          } else if (ay > ${swipe_min} && ay > ax) {
+            if (dy > 0 && !(page == 0 && id(pending))) page = 0;
+          } else {
+            const int x = id(touch_x0), y = id(touch_y0);
+            auto row_at = [&](int y0, int n) -> int {
+              if (abs(x - 240) > 170) return -1;
+              const int i = (y - y0 + ${menu_pitch} / 2) / ${menu_pitch};
+              return (y >= y0 - ${menu_pitch} / 2 && i >= 0 && i < n) ? i : -1;
+            };
+            if (page == 0) {
+              if (id(pending)) { id(knob_press).execute(); return; }
+              if (millis() >= id(press_lock_until)) page = 2;
+            } else if (page == 1) {
+              const int i = row_at(${menu_y0}, 5);
+              if (i >= 0) { id(menu_sel) = i; id(knob_press).execute(); return; }
+            } else if (page == 2) {
+              page = 0;
+            } else if (page == 3) {
+              const int i = row_at(${settings_y0}, 2);
+              if (i >= 0) { id(settings_sel) = i; id(knob_press).execute(); return; }
+            }
+          }
           id(round_display).update();
 
 # Material Design Icons (same set as HA), built into the firmware as 1-bit images
@@ -293,15 +382,37 @@ font:
     id: font_menu
     size: 34
     bpp: 4
-    glyphs: " ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz:"
+    glyphs: " ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz:0123456789%"
 
 # UI state. Knob: the first turn only wakes the screen; then turning changes a
 # pending setpoint that a press confirms (no press within 10 s = cancelled, so
 # a bump never changes the heating). Press without a pending change = menu.
 globals:
-  - id: ui_page          # 0 home, 1 menu, 2 info
+  - id: ui_page          # 0 home, 1 menu, 2 info, 3 settings
     type: int
     initial_value: "0"
+  - id: settings_sel     # 0 brightness, 1 back
+    type: int
+    initial_value: "0"
+  - id: bright_full      # backlight level when awake (settings page)
+    type: float
+    restore_value: true
+    initial_value: "1.0"
+  - id: touch_x0         # touch gesture: start point, last point, dimmed at start
+    type: int
+    initial_value: "0"
+  - id: touch_y0
+    type: int
+    initial_value: "0"
+  - id: touch_x1
+    type: int
+    initial_value: "0"
+  - id: touch_y1
+    type: int
+    initial_value: "0"
+  - id: touch_woke
+    type: bool
+    initial_value: "false"
   - id: menu_sel
     type: int
     initial_value: "0"
@@ -355,7 +466,7 @@ script:
           if (id(dimmed)) {
             id(dimmed) = false;
             auto call = id(backlight).turn_on();
-            call.set_brightness(1.0f);
+            call.set_brightness(id(bright_full));
             call.set_transition_length(200);
             call.perform();
           }
@@ -377,7 +488,9 @@ script:
             id(pending) = true;
             id(cancelled_until) = 0;
           } else if (id(ui_page) == 1) {
-            id(menu_sel) = (id(menu_sel) + dir + 4) % 4;
+            id(menu_sel) = (id(menu_sel) + dir + 5) % 5;
+          } else if (id(ui_page) == 3) {
+            id(settings_sel) = (id(settings_sel) + dir + 2) % 2;
           }
           id(round_display).update();
   - id: knob_press
@@ -408,6 +521,21 @@ script:
                 id(set_heating).execute(id(ctl_mode).state == "off");
               } else if (id(menu_sel) == 2) {
                 id(ui_page) = 2;
+              } else if (id(menu_sel) == 3) {
+                id(ui_page) = 3;
+                id(settings_sel) = 0;
+              } else {
+                id(ui_page) = 0;
+              }
+              break;
+            case 3:
+              if (id(settings_sel) == 0) {
+                const float b = id(bright_full);
+                id(bright_full) = b > 0.85f ? 0.7f : b > 0.55f ? 0.4f : 1.0f;
+                auto call = id(backlight).turn_on();
+                call.set_brightness(id(bright_full));
+                call.set_transition_length(200);
+                call.perform();
               } else {
                 id(ui_page) = 0;
               }
