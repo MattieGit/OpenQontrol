@@ -18,7 +18,8 @@
 // Assembly: (1) foot upside down: fill the ballast channels with steel shot (4.5 mm BBs; 76 cm3, ~350 g), level it off,
 //   screw the bottom plate on. (2) satellite cable (PicoBlade 4p <-> JST-SH 4p, 1:1) in through the sensor
 //   chamber and up the neck; satellite pressed into the chamber ceiling (parts down) before the plate goes on.
-//   (3) cap onto the neck pad: 2x M3x10 from inside the cap.
+//   (3) cap onto the neck pad: 2x M3x8 pan or socket head from inside the cap (an M3x10 would bottom out in the
+//   7 mm pad hole: 1.2 mm floor under the head + 7 mm hole).
 //   (5) satellite cable into the MaTouch, pod front onto the cap: 3x M3x8 countersunk from the back. (6) MaTouch in,
 //   USB-C port at the TOP. (7) a regular USB-C cable through the opening in the cap into the MaTouch, down the groove
 //   at the back of the neck.
