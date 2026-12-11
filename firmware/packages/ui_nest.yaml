@@ -28,7 +28,7 @@ substitutions:
   settings_y0: "340"
   swipe_min: "70"           # px of travel for a swipe; less is a tap
   edge_dx: "62"             # info page: home / settings icons along the bottom edge
-  edge_y: "404"
+  edge_y: "410"
 
 display:
   - id: !extend round_display
@@ -197,9 +197,9 @@ display:
           const Color sc = hs == "heating" ? Color(255, 120, 40) : hs == "heating_dhw" ? Color(90, 170, 255)
                          : hs == "alarm" ? amber : grey;
           snprintf(buf, sizeof(buf), "WARMTEPOMP · %s", status_nl(hs));
-          it.print(cx, 98, id(font_label), sc, TextAlign::CENTER, buf);
+          it.print(cx, 84, id(font_caption), sc, TextAlign::CENTER, buf);
         } else {
-          it.print(cx, 98, id(font_label), grey, TextAlign::CENTER, "INFO");
+          it.print(cx, 84, id(font_caption), grey, TextAlign::CENTER, "INFO");
         }
         struct Tile { std::string value; const char *label; Color vc; Color lc; };
         std::vector<Tile> tiles;
@@ -222,15 +222,16 @@ display:
           tiles.push_back({deg(id(dhw_temp).state), "WARM WATER", white, grey});
         const int n = std::min((int) tiles.size(), 6);
         const int rows = (n + 1) / 2;
-        const int pitch = 88;
-        const int y0 = 240 - (rows - 1) * pitch / 2 - 8;    // value centre of the first row
+        // Airy grid: smaller type, ~14 px between value and label, ~40 px between rows.
+        const int pitch = 96;
+        const int y0 = 228 - (rows - 1) * pitch / 2;         // value centre of the first row
         for (int i = 0; i < n; i++) {
           const int row = i / 2;
           const bool alone = (i == n - 1) && (n % 2 == 1);
-          const int x = alone ? cx : (i % 2 == 0 ? cx - 98 : cx + 98);
+          const int x = alone ? cx : (i % 2 == 0 ? cx - 92 : cx + 92);
           const int y = y0 + row * pitch;
           it.print(x, y, id(font_tile), tiles[i].vc, TextAlign::CENTER, tiles[i].value.c_str());
-          it.print(x, y + 40, id(font_label), tiles[i].lc, TextAlign::CENTER, tiles[i].label);
+          it.print(x, y + 33, id(font_caption), tiles[i].lc, TextAlign::CENTER, tiles[i].label);
         }
         // Nest-style edge icons: home and settings along the bottom edge. Turn the ring to
         // move the highlight, press (or tap the icon) to open it. The cogwheel is amber
@@ -242,7 +243,7 @@ display:
           const Color ic = (i == 1 && !online) ? amber : sel ? white : grey;
           it.image(ix, ${edge_y}, i == 0 ? id(icon_home) : id(icon_cog), ImageAlign::CENTER, ic);
         }
-        it.print(cx, 454, id(font_label), Color(200, 200, 200), TextAlign::CENTER,
+        it.print(cx, 450, id(font_caption), Color(200, 200, 200), TextAlign::CENTER,
                  id(info_sel) == 0 ? "Home" : "Instellingen");
       } else {
         // Settings page: status rows as a two-column table (grey label right-aligned
@@ -404,9 +405,14 @@ font:
     size: 24
     bpp: 4
     glyphs: " ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789,.:%°-·"
+  - file: "gfonts://Roboto@500"
+    id: font_caption     # info page: status line, tile labels, icon caption
+    size: 18
+    bpp: 4
+    glyphs: " ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789,.:%°-·"
   - file: "gfonts://Roboto@300"
     id: font_tile
-    size: 52
+    size: 40
     bpp: 4
     glyphs: "0123456789,-°%"
   - file: "gfonts://Roboto@400"
