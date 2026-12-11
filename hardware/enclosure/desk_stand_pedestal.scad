@@ -1,12 +1,12 @@
 // Desk stand, concept A "pedestal" (Nest-style), v2 (2026-12-10): built to stay put when the knob is pressed.
-// The MaTouch in a round pod, tilted back 20°, on a short neck over a Ø120 foot filled with ~320 g of steel shot (70 cm3).
+// The MaTouch in a round pod, tilted back 20°, on a short neck over a Ø120 foot filled with ~330 g of steel shot (71 cm3).
 // The SHT45/STCC4 satellite sits in the front of the foot in its own air path (in through the bottom plate, out
 // through slots in the front edge), ~1 cm below the pod and away from the display's heat.
 // Export with OpenSCAD >= 2025 snapshot, --backend=manifold. PETG, 0.2 mm. Shares matouch_pod.scad.
 //
 // Why it does not tip (estimate): a press on the knob pushes along the display axis, mostly backwards. With the
 // pod low (centre 72 mm), 20° tilt and the foot reaching 65 mm behind the neck, the push needs ~11-13 N (1.1-1.3 kg)
-// to tip it with ~320 g ballast (~12 N with the estimated 260 g of print + MaTouch), ~6 N without. A click needs ~3-5 N. Soft silicone feet stop it sliding.
+// to tip it with ~330 g ballast (~12 N with the estimated 260 g of print + MaTouch), ~6 N without. A click needs ~3-5 N. Soft silicone feet stop it sliding.
 //
 // Parts (all without supports):
 //   foot   : foot + neck in one piece, printed upright. Hollow: ballast channels (13 mm wide, bridged), open at the
@@ -15,9 +15,10 @@
 //   bottom : bottom plate, full Ø120 disc under the foot, printed flat; 4x M3x8 countersunk into the foot; intake
 //            slots under the sensor
 //   front  : pod front, printed face down     cap: pod back, printed flat
-// Assembly: (1) foot upside down: fill the ballast channels with steel shot (4.5 mm BBs; 70 cm3, ~320 g), level it off,
+// Assembly: (1) foot upside down: fill the ballast channels with steel shot (4.5 mm BBs; 71 cm3, ~330 g), level it off,
 //   screw the bottom plate on. (2) satellite cable (PicoBlade 4p <-> JST-SH 4p, 1:1) in through the sensor
-//   chamber and up the neck; satellite pressed into the chamber ceiling (parts down) before the plate goes on.
+//   chamber and up the neck; satellite pressed into the chamber ceiling (parts down, socket towards the neck), cable
+//   pressed into the run along the bottom, before the plate goes on.
 //   (3) cap onto the neck pad: 2x M3x8 pan or socket head from inside the cap (an M3x10 would bottom out in the
 //   7 mm pad hole: 1.2 mm floor under the head + 7 mm hole).
 //   (5) satellite cable into the MaTouch, pod front onto the cap: 3x M3x8 countersunk from the back. (6) MaTouch in,
@@ -62,8 +63,16 @@ feet_a     = [60, 120, 240, 300];
 feet_r     = 48;
 
 /* [Sensor chamber] */
-sens_y   = -45;
+// The satellite lies with its long side pointing at the neck: its JST-SH socket (on the short side, under the
+// board) faces the cable run, so the plug and cable go straight from the socket into the channel.
+sens_y   = -39;           // board centre (y)
 pocket_h = 9;             // ceiling of the chamber (above the table); board pressed into the recess above it
+plug_len = 7;             // room in the chamber behind the board end for the plug (housing 4.25 mm + cable)
+run      = [5, 5];        // cable run from the chamber to the neck (w, h; open at the bottom, closed by the plate)
+// intake slots in the bottom plate: kept where v3.0 had them so an existing plate still fits (4 of the 6 open
+// into the chamber, the outer two end blind under the chamber wall)
+intake_x = [-8 : 3.2 : 8];
+intake_y = [-50, -40];
 
 /* [Preview] */
 part = "assembly";   // [assembly, exploded, section, foot, bottom, front, cap]
@@ -71,7 +80,10 @@ ghosts = true;
 
 cav_z0 = plate_tb;                       // ballast cavity: from the top of the plate ...
 cav_z1 = foot_h - top_skin;              // ... to under the top skin
-chamber = [sat_len + 3, sat_w + 3];      // sensor chamber footprint
+chamber = [sat_w + 3, sat_len + 3 + plug_len];   // sensor chamber footprint (x, y), plug zone at the neck end
+board_y0 = sens_y - sat_len / 2;                 // board front end (y)
+ch_y0 = board_y0 - 1.5;                          // chamber front / back (y)
+ch_y1 = board_y0 + sat_len + 1.5 + plug_len;
 
 module foot_body() translate([0, foot_c, 0]) hull() {
     cylinder(d = foot_d, h = foot_h - foot_r);
@@ -86,13 +98,13 @@ module neck_channel() hull() {
     translate([0, neck_y, cav_z0]) cylinder(d = chan_d, h = 1);
     pod_place(elev, pod_c) translate([chan_top[0], chan_top[1], pod_back - 3]) cylinder(d = chan_d, h = 4);
 }
-module cable_run() translate([-chan_d / 2 - 0.5, sens_y, cav_z0 - 0.01]) cube([chan_d + 1, neck_y - sens_y, 7]);
-module chamber_void() translate([-chamber[0] / 2, sens_y - chamber[1] / 2, -1]) cube([chamber[0], chamber[1], pocket_h + 1]);
+module cable_run() translate([-run[0] / 2, ch_y1 - 1, cav_z0 - 0.01]) cube([run[0], neck_y - ch_y1 + 1, run[1]]);
+module chamber_void() translate([-chamber[0] / 2, ch_y0, -1]) cube([chamber[0], ch_y1 - ch_y0, pocket_h + 1]);
 
 // everything that must NOT become ballast space (walls of 2 mm around voids, solid neck root, screw bosses)
 module keepout() {
-    translate([-chamber[0] / 2 - 2, sens_y - chamber[1] / 2 - 2, 0]) cube([chamber[0] + 4, chamber[1] + 4, 20]);
-    translate([-chan_d / 2 - 2.5, sens_y, 0]) cube([chan_d + 5, neck_y - sens_y + chan_d, 20]);
+    translate([-chamber[0] / 2 - 2, ch_y0 - 2, 0]) cube([chamber[0] + 4, ch_y1 - ch_y0 + 4, 20]);
+    translate([-run[0] / 2 - 2, ch_y1, 0]) cube([run[0] + 4, neck_y - ch_y1 + chan_d, 20]);
     translate([0, neck_y, 0]) scale([neck_w / neck_dd, 1, 1]) cylinder(d = neck_dd + 6, h = 20);
     for (a = bosses) translate([0, foot_c, 0]) rotate([0, 0, a]) translate([boss_r, 0, 0]) cylinder(d = 9, h = 20);
     // USB slot + tunnel with 2 mm walls (no ballast there)
@@ -117,8 +129,8 @@ module foot() {
         cable_run();
         // sensor chamber (open to the plate's intake slots), board recess in its ceiling, front slots
         chamber_void();
-        translate([-sat_len / 2 - 0.15, sens_y - sat_w / 2 - 0.15, pocket_h - 0.01]) cube([sat_len + 0.3, sat_w + 0.3, sat_t + 0.05]);
-        for (x = [-8 : 4 : 8]) translate([x - 0.9, foot_c - foot_d / 2 - 1, plate_tb + 0.6]) cube([1.8, sens_y - foot_c + foot_d / 2 + 1, 5]);
+        translate([-sat_w / 2 - 0.15, board_y0 - 0.15, pocket_h - 0.01]) cube([sat_w + 0.3, sat_len + 0.3, sat_t + 0.05]);
+        for (x = [-4.5 : 3 : 4.5]) translate([x - 0.9, foot_c - foot_d / 2 - 1, plate_tb + 0.6]) cube([1.8, sens_y - foot_c + foot_d / 2 + 1, 5]);
         // plate screws
         for (a = bosses) translate([0, foot_c, 0]) rotate([0, 0, a]) translate([boss_r, 0, -1]) cylinder(d = screw_hole, h = cav_z1);
         // pad screws (M3 self-tapping, from inside the cap)
@@ -141,7 +153,7 @@ module bottom_plate() {
         }
         for (a = feet_a) translate([0, foot_c, 0]) rotate([0, 0, a]) translate([feet_r, 0, -1]) cylinder(d = 12.5, h = 1 + 1);
         // intake slots under the sensor chamber
-        for (x = [-sat_len / 2 + 1 : 3.2 : sat_len / 2 - 1]) translate([x - 0.8, sens_y - chamber[1] / 2 + 1.5, -1]) cube([1.6, chamber[1] - 3, plate_tb + 2]);
+        for (x = intake_x) translate([x - 0.8, intake_y[0], -1]) cube([1.6, intake_y[1] - intake_y[0], plate_tb + 2]);
         translate([0, foot_c - 20, -0.5]) linear_extrude(1) mirror([1, 0, 0]) text("OpenQontrol", size = 6, halign = "center", font = "Liberation Sans:style=Bold");
     }
 }
@@ -168,7 +180,7 @@ module assembly(explode = 0) {
         color([0.8, 0.8, 0.78]) cap_for_pedestal();
         if (ghosts) ghost_usb_socket();
     }
-    if (ghosts) translate([-sat_len / 2, sens_y - sat_w / 2, pocket_h - explode * 0.8]) ghost_satellite();
+    if (ghosts) translate([sat_w / 2, board_y0, pocket_h - explode * 0.8]) rotate([0, 0, 90]) ghost_satellite();
 }
 
 if (part == "foot") color([0.93, 0.92, 0.88]) translate([0, 0, -plate_tb]) foot();   // on the bed
@@ -178,6 +190,7 @@ else if (part == "front") rotate([180, 0, 0]) pod_front();
 else if (part == "cap") translate([0, 0, -pod_back]) cap_for_pedestal();
 else if (part == "exploded") assembly(45);
 else if (part == "section") intersection() { assembly(); translate([0, -100, -10]) cube([100, 200, 200]); }
+else if (part == "none") { }   // for files that include this one
 else assembly();
 
 // tipping estimate (mm, g): push F along the display axis at the knob; tips over the rear edge of the foot
