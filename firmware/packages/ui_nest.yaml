@@ -9,8 +9,9 @@
 # Wi-Fi, IP, HA connection, sensor offset, ESPHome version; brightness (100/70/40 %). Info page (Nest
 # style): heat pump status as a coloured line at the top, then a grid of tiles (large
 # value, small grey label): room, humidity, CO2 (with sensor_stcc4), outside, supply,
-# hot water; a cogwheel at the bottom opens the settings page (amber when HA is offline).
-# Page dots at the bottom of home / info / settings show the swipe position.
+# hot water; along the bottom edge two Nest-style icons, home and settings: turn the
+# ring to highlight one, press (or tap it) to open it. The cogwheel is amber when HA
+# is offline.
 # CO2 above the alert threshold (sensor_stcc4): small amber CO2 icon on the home screen. A room-sensor fault
 # (control_qube_master failsafe) shows "STORING" / "Sensorfout" and the failsafe
 # target; the knob then does not change the target.
@@ -26,7 +27,8 @@ substitutions:
   menu_pitch: "56"
   settings_y0: "340"
   swipe_min: "70"           # px of travel for a swipe; less is a tap
-  cog_y: "412"              # info page: cogwheel to the settings page
+  edge_dx: "62"             # info page: home / settings icons along the bottom edge
+  edge_y: "404"
 
 display:
   - id: !extend round_display
@@ -221,7 +223,7 @@ display:
         const int n = std::min((int) tiles.size(), 6);
         const int rows = (n + 1) / 2;
         const int pitch = 88;
-        const int y0 = 240 - (rows - 1) * pitch / 2 + 6;    // value centre of the first row
+        const int y0 = 240 - (rows - 1) * pitch / 2 - 8;    // value centre of the first row
         for (int i = 0; i < n; i++) {
           const int row = i / 2;
           const bool alone = (i == n - 1) && (n % 2 == 1);
@@ -230,8 +232,18 @@ display:
           it.print(x, y, id(font_tile), tiles[i].vc, TextAlign::CENTER, tiles[i].value.c_str());
           it.print(x, y + 40, id(font_label), tiles[i].lc, TextAlign::CENTER, tiles[i].label);
         }
-        // Cogwheel = tap target for the settings page; amber when HA is not connected.
-        it.image(cx, ${cog_y}, id(icon_cog), ImageAlign::CENTER, online ? grey : amber);
+        // Nest-style edge icons: home and settings along the bottom edge. Turn the ring to
+        // move the highlight, press (or tap the icon) to open it. The cogwheel is amber
+        // when HA is not connected.
+        for (int i = 0; i < 2; i++) {
+          const int ix = cx + (i == 0 ? -${edge_dx} : ${edge_dx});
+          const bool sel = id(info_sel) == i;
+          if (sel) it.filled_circle(ix, ${edge_y}, 27, Color(55, 55, 55));
+          const Color ic = (i == 1 && !online) ? amber : sel ? white : grey;
+          it.image(ix, ${edge_y}, i == 0 ? id(icon_home) : id(icon_cog), ImageAlign::CENTER, ic);
+        }
+        it.print(cx, 454, id(font_label), Color(200, 200, 200), TextAlign::CENTER,
+                 id(info_sel) == 0 ? "Home" : "Instellingen");
       } else {
         // Settings page: status rows as a two-column table (grey label right-aligned
         // left of the centre, white value left-aligned right of it), then two
@@ -271,13 +283,6 @@ display:
           it.print(cx, yy, id(font_menu), sel ? white : Color(140, 140, 140), TextAlign::CENTER, items[i]);
         }
       }
-      // Page dots (home, info, settings): where you are, and that you can swipe.
-      if (page != 1) {
-        const int k = page == 2 ? 1 : page == 3 ? 2 : 0;
-        for (int i = 0; i < 3; i++)
-          it.filled_circle(cx - 16 + i * 16, 452, i == k ? 4 : 3,
-                           i == k ? (page == 0 ? soft : Color(200, 200, 200)) : (page == 0 ? dim : Color(80, 80, 80)));
-      }
 
 touchscreen:
   - id: !extend touch
@@ -285,7 +290,8 @@ touchscreen:
     #   swipe left/right (> ${swipe_min} px): home <-> info <-> settings; swipe down: home
     #   tap: home with a pending change = confirm (as the knob press; a tap never sets
     #        a temperature by itself); home otherwise = info; menu = the tapped item;
-    #        info = home; settings = the tapped row (brightness / back)
+    #        info = the tapped edge icon (cogwheel = settings), elsewhere = home;
+    #        settings = the tapped row (brightness / back)
     on_touch:
       - lambda: |-
           id(touch_woke) = id(dimmed);
@@ -308,6 +314,7 @@ touchscreen:
             k = dx < 0 ? std::min(2, k + 1) : std::max(0, k - 1);
             if (page == 0 && id(pending)) { id(round_display).update(); return; }   // finish or let it time out
             page = order[k];
+            if (page == 2) id(info_sel) = 0;
             if (page == 3) id(settings_sel) = 0;
           } else if (ay > ${swipe_min} && ay > ax) {
             if (dy > 0 && !(page == 0 && id(pending))) page = 0;
@@ -320,13 +327,15 @@ touchscreen:
             };
             if (page == 0) {
               if (id(pending)) { id(knob_press).execute(); return; }
-              if (millis() >= id(press_lock_until)) page = 2;
+              if (millis() >= id(press_lock_until)) { page = 2; id(info_sel) = 0; }
             } else if (page == 1) {
               const int i = row_at(${menu_y0}, 5);
               if (i >= 0) { id(menu_sel) = i; id(knob_press).execute(); return; }
             } else if (page == 2) {
-              const int cdx = x - 240, cdy = y - ${cog_y};
-              if (cdx * cdx + cdy * cdy < 50 * 50) { page = 3; id(settings_sel) = 0; }
+              // the edge icons (generous 45 px targets); anywhere else = home
+              const int hy = y - ${edge_y};
+              const int dr = x - (240 + ${edge_dx});
+              if (dr * dr + hy * hy < 45 * 45) { page = 3; id(settings_sel) = 0; }
               else page = 0;
             } else if (page == 3) {
               const int i = row_at(${settings_y0}, 2);
@@ -351,6 +360,11 @@ image:
   - file: mdi:wifi-off
     id: icon_wifi_off
     resize: 30x30
+    type: BINARY
+    transparency: chroma_key
+  - file: mdi:home-outline
+    id: icon_home
+    resize: 34x34
     type: BINARY
     transparency: chroma_key
   - file: mdi:cog-outline
@@ -406,6 +420,9 @@ font:
 # a bump never changes the heating). Press without a pending change = menu.
 globals:
   - id: ui_page          # 0 home, 1 menu, 2 info, 3 settings
+    type: int
+    initial_value: "0"
+  - id: info_sel         # info page edge icons: 0 home, 1 settings
     type: int
     initial_value: "0"
   - id: settings_sel     # 0 brightness, 1 back
@@ -506,6 +523,8 @@ script:
             id(cancelled_until) = 0;
           } else if (id(ui_page) == 1) {
             id(menu_sel) = (id(menu_sel) + dir + 5) % 5;
+          } else if (id(ui_page) == 2) {
+            id(info_sel) = (id(info_sel) + dir + 2) % 2;
           } else if (id(ui_page) == 3) {
             id(settings_sel) = (id(settings_sel) + dir + 2) % 2;
           }
@@ -538,12 +557,17 @@ script:
                 id(set_heating).execute(id(ctl_mode).state == "off");
               } else if (id(menu_sel) == 2) {
                 id(ui_page) = 2;
+                id(info_sel) = 0;
               } else if (id(menu_sel) == 3) {
                 id(ui_page) = 3;
                 id(settings_sel) = 0;
               } else {
                 id(ui_page) = 0;
               }
+              break;
+            case 2:
+              if (id(info_sel) == 1) { id(ui_page) = 3; id(settings_sel) = 0; }
+              else id(ui_page) = 0;
               break;
             case 3:
               if (id(settings_sel) == 0) {
