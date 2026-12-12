@@ -12,6 +12,8 @@
 //   foot   : foot + neck in one piece, printed upright. Hollow: ballast channels (13 mm wide, bridged), open at the
 //            bottom; the sensor chamber, the cable channel and the neck root stay walled off/solid. Its underside is
 //            flat, so every rib and boss starts on the bed (no supports, no floating islands)
+//            The neck root has an R6 fillet (v3.4: v3.3 snapped off at the sharp corner on the foot top). Slicer:
+//            5 walls, and a modifier on the neck with 100 % infill; top surface + ironing pattern concentric.
 //   bottom : bottom plate, full Ø120 disc under the foot, printed flat; 4x M3x8 countersunk into the foot; intake
 //            slots under the sensor
 //   front  : pod front, printed face down     cap: pod back, printed flat
@@ -94,6 +96,20 @@ module neck() hull() {
     translate([0, neck_y, foot_h - 2]) scale([neck_w / neck_dd, 1, 1]) cylinder(d = neck_dd, h = 2);
     pad_block();
 }
+// Concave fillet where the neck meets the foot top. v3.3 broke off cleanly at that layer: a sharp 90° corner on
+// a single layer interface (FDM's weakest plane). The fillet spreads the bending stress over ~fillet_r / layer
+// height layers and roughly doubles the bonded area at the root. Built as hulls between offset slices of the neck
+// (quarter-circle profile); the neck is a hull, so every slice is convex. Each slice is smaller than the one
+// below it, so the fillet never overhangs.
+fillet_r = 6;
+fillet_n = 8;
+function fillet_off(h) = fillet_r - sqrt(max(0, fillet_r * fillet_r - (fillet_r - h) * (fillet_r - h)));
+module neck_slice(h) translate([0, 0, foot_h + h - 0.01]) linear_extrude(0.01)
+    offset(r = fillet_off(h) + 0.001) projection(cut = true) translate([0, 0, -(foot_h + h + 0.01)]) neck();
+module neck_fillet() for (i = [0 : fillet_n - 1]) hull() {
+    neck_slice(fillet_r * i / fillet_n);
+    neck_slice(fillet_r * (i + 1) / fillet_n);
+}
 module neck_channel() hull() {
     translate([0, neck_y, cav_z0]) cylinder(d = chan_d, h = 1);
     pod_place(elev, pod_c) translate([chan_top[0], chan_top[1], pod_back - 3]) cylinder(d = chan_d, h = 4);
@@ -120,7 +136,7 @@ module ballast_cavity() difference() {
 
 module foot() {
     difference() {
-        union() { foot_body(); neck(); }
+        union() { foot_body(); neck(); neck_fillet(); }
         // the bottom plate is a full-diameter disc UNDER the foot: cut the foot flat at plate_tb so the ribs, bosses
         // and neck root all start on the bed (v2 had a plate recess, which left everything inside the rim floating)
         translate([-foot_d, -foot_d, -1]) cube([2 * foot_d, 2 * foot_d, plate_tb + 1]);
@@ -143,7 +159,8 @@ module foot() {
         // no higher than the foot top (v3.2 cut 2.4 mm into the neck, leaving its back hanging over the slot =
         // the slicer's "floating cantilever")
         translate([-usb_w / 2, usb_y0, plate_tb]) cube([usb_w, usb_slot[1], foot_h - plate_tb + 0.01]);
-        translate([-usb_slot[0] / 2, neck_y + neck_dd / 2, plate_tb]) cube([usb_slot[0], usb_y0 + usb_slot[1] - neck_y - neck_dd / 2, foot_h - plate_tb + 0.01]);
+        // (the wide part also cuts the neck fillet behind the neck, straight up, so nothing overhangs the slot)
+        translate([-usb_slot[0] / 2, neck_y + neck_dd / 2, plate_tb]) cube([usb_slot[0], usb_y0 + usb_slot[1] - neck_y - neck_dd / 2, foot_h - plate_tb + fillet_r + 0.1]);
         translate([-usb_tun[0] / 2, usb_y0, -1]) cube([usb_tun[0], 100, plate_tb + usb_tun[1] + 1]);
     }
 }
