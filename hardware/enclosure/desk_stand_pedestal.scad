@@ -13,7 +13,7 @@
 //            bottom; the sensor chamber, the cable channel and the neck root stay walled off/solid. Its underside is
 //            flat, so every rib and boss starts on the bed (no supports, no floating islands)
 //            The neck root has an R6 fillet (v3.4: v3.3 snapped off at the sharp corner on the foot top). Slicer:
-//            5 walls, and a modifier on the neck with 100 % infill; top surface + ironing pattern concentric.
+//            6 walls, top surface + ironing pattern concentric: Bambu Studio presets (X2D, PETG) in bambu_presets/.
 //   bottom : bottom plate, full Ø120 disc under the foot, printed flat; 4x M3x8 countersunk into the foot; intake
 //            slots under the sensor
 //   front  : pod front, printed face down     cap: pod back, printed flat
