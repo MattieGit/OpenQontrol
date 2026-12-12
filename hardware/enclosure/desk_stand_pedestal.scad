@@ -139,7 +139,11 @@ module foot() {
         // tunnel along the bottom (closed by the bottom plate) to an opening in the back edge. The foot top
         // stays closed apart from the slot.
         translate([-usb_w / 2, usb_y0, foot_h]) cube([usb_w, 40, 100]);
-        translate([-usb_slot[0] / 2, usb_y0, plate_tb]) cube([usb_slot[0], usb_slot[1], foot_h]);
+        // slot: only as wide as the groove where it cuts into the neck (y < neck back), full width behind it, and
+        // no higher than the foot top (v3.2 cut 2.4 mm into the neck, leaving its back hanging over the slot =
+        // the slicer's "floating cantilever")
+        translate([-usb_w / 2, usb_y0, plate_tb]) cube([usb_w, usb_slot[1], foot_h - plate_tb + 0.01]);
+        translate([-usb_slot[0] / 2, neck_y + neck_dd / 2, plate_tb]) cube([usb_slot[0], usb_y0 + usb_slot[1] - neck_y - neck_dd / 2, foot_h - plate_tb + 0.01]);
         translate([-usb_tun[0] / 2, usb_y0, -1]) cube([usb_tun[0], 100, plate_tb + usb_tun[1] + 1]);
     }
 }
