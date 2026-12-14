@@ -41,7 +41,7 @@ pod_chamfer = 1.2;
 cap_t      = 2.4;
 taper_from = 20;      // the shell is cylindrical for the first taper_from mm, then tapers to
 pod_back_d = 66;      // this Ø at the back (slimmer look; 22° cone, prints face down without supports)
-cap_boss_r = 28.5;    // radius of the 3 screw bosses for the cap (v4: 29.2 → 28.5, ≥ 2 mm outer wall around an insert)
+cap_boss_r = 27;      // radius of the 3 cap screws + inserts (v4: 29.2 → 27: heads clear of the cap rim, ≥ 2 mm wall round the inserts, angled USB plug clear)
 cap_boss_a = [90, 210, 330];
 screw_hole = 2.6;     // M3 self-tapping into PETG (inserts = false)
 // M3 heat-set inserts (v4, 2026-12-14; self-tapping screws wear the PETG): e.g. ruthex RX-M3x5.7 (Ø4.6,
