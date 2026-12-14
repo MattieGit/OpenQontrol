@@ -1,4 +1,8 @@
-// Desk stand, concept A "pedestal" (Nest-style), v2 (2026-12-10): built to stay put when the knob is pressed.
+// Desk stand, concept A "pedestal" (Nest-style), v4 (2026-12-14): built to stay put when the knob is pressed.
+// v4: the power cable runs INSIDE the stand: a 15 cm flat USB-C extension (90° male in the MaTouch, female socket
+// clamped in a pocket at the back edge of the foot) goes through the cap and down a channel in the neck, together
+// with the satellite cable. No cable opening in the cap, no groove behind the neck; plug any USB-C cable into the
+// socket at the back of the foot. Reprint foot + cap (the front and the bottom plate are unchanged).
 // The MaTouch in a round pod, tilted back 20°, on a short neck over a Ø120 foot filled with ~330 g of steel shot (71 cm3).
 // The SHT45/STCC4 satellite sits in the front of the foot in its own air path (in through the bottom plate, out
 // through slots in the front edge), ~1 cm below the pod and away from the display's heat.
@@ -21,13 +25,16 @@
 //   screw the bottom plate on. (2) satellite cable (PicoBlade 4p <-> JST-SH 4p, 1:1) in through the sensor
 //   chamber and up the neck; satellite pressed into the chamber ceiling (parts down, socket towards the neck), cable
 //   pressed into the run along the bottom, before the plate goes on.
+//   USB extension, also BEFORE the plate goes on: from inside the cap, push its female end through the cap's
+//   cable slot and down the neck channel (the satellite cable shares it), out at the open bottom of the foot; lay
+//   the ribbon flat in the tunnel and press the female socket into the pocket at the back edge, opening outwards
+//   (a drop of hot glue keeps it from moving when a cable is pulled out). The bottom plate then clamps it.
 //   (3) cap onto the neck pad: 2x M3x8 pan or socket head from inside the cap (an M3x10 would bottom out in the
 //   7 mm pad hole: 1.2 mm floor under the head + 7 mm hole).
-//   (5) satellite cable into the MaTouch, pod front onto the cap: 3x M3x8 countersunk from the back. (6) MaTouch in,
-//   USB-C port at the TOP. (7) a regular USB-C cable (plug overmold up to ~12 x 7 mm): BEFORE the bottom plate goes
-//   on, thread its MaTouch end in through the opening at the back edge, along the tunnel in the bottom and up
-//   through the slot behind the neck; then up the groove at the back of the neck, through the cap opening into
-//   the MaTouch.
+//   (5) satellite cable and the extension's angled plug into the MaTouch: USB-C port at 4 o'clock seen from the
+//   front, the plug's ribbon pointing at the centre of the back (the spare ribbon folds behind the MaTouch); pod
+//   front onto the cap: 3x M3x8 countersunk from the back. (6) MaTouch in, port at 4 o'clock (firmware
+//   display_rotation "0").
 //   (8) 4 silicone bumpers (Ø12, 3 mm) in the recesses of the bottom plate.
 
 include <matouch_pod.scad>
@@ -44,16 +51,17 @@ foot_wall = 3;
 top_skin = 3;
 neck_w   = 30;
 neck_dd  = 20;
-pad      = [26, 30, 8];   // x, y (along the cap), thickness behind the cap
+pad      = [30, 30, 8];   // x, y (along the cap), thickness behind the cap (v4: 30 wide, screws moved out for the channel)
 pad_y0   = -22;
-pad_screws = [[-8, -14], [8, -14]];
-chan_d   = 8;             // cable channel up the neck (the PicoBlade/JST-SH plugs pass through)
-chan_top = [0, -7];       // where it comes out in the cap (pod frame)
-usb_w    = 8;             // USB cable: groove down the back of the neck (w x d) ...
-usb_d    = 4;
-usb_slot = [14, 20];      // ... straight down through a slot in the foot top behind the neck (x, y) ...
-usb_tun  = [14, 8];       // ... and through a tunnel along the bottom (w, h; floor = bottom plate) out at the back
-usb_y0   = neck_y + neck_dd / 2 - 4;   // where the groove / slot / tunnel start (y)
+pad_screws = [[-11, -14], [11, -14]];   // v4: ±11 (the cable channel passes between them)
+chan     = [14, 9];       // cable channel up the neck (x, y): the extension's female end (11 x 5.5) and the
+                          // satellite's PicoBlade/JST-SH plugs pass through
+chan_top = [0, -4];       // where it comes out in the cap (pod frame), just inside the angled plug's ribbon end
+sock     = [11.4, 5.7, 24.5];   // pocket for the extension's female end (w, h, length; floor = bottom plate)
+sock_out = [14, 9];       // recess around the socket opening in the back edge (room for a cable's plug overmold)
+rib_tun  = [10, 3.5];     // ribbon tunnel from the neck to the pocket (w, h); narrower than the socket = push stop
+sock_y1  = foot_c + foot_d / 2 - 0.6;  // socket face, just inside the back edge (x = 0)
+sock_y0  = sock_y1 - sock[2];
 
 /* [Bottom plate + ballast] */
 plate_tb   = 2.4;
@@ -110,9 +118,16 @@ module neck_fillet() for (i = [0 : fillet_n - 1]) hull() {
     neck_slice(fillet_r * i / fillet_n);
     neck_slice(fillet_r * (i + 1) / fillet_n);
 }
+module chan_slot(h, grow = 0) linear_extrude(h) offset(r = 2 + grow) square([chan[0] - 4, chan[1] - 4], center = true);
 module neck_channel() hull() {
-    translate([0, neck_y, cav_z0]) cylinder(d = chan_d, h = 1);
-    pod_place(elev, pod_c) translate([chan_top[0], chan_top[1], pod_back - 3]) cylinder(d = chan_d, h = 4);
+    translate([0, neck_y, cav_z0]) chan_slot(1);
+    pod_place(elev, pod_c) translate([chan_top[0], chan_top[1], pod_back - 3]) chan_slot(4);
+}
+// USB extension in the base: ribbon tunnel from the neck channel to the socket pocket, pocket, opening recess
+module usb_base() {
+    translate([-rib_tun[0] / 2, neck_y, cav_z0 - 0.01]) cube([rib_tun[0], sock_y0 - neck_y + 0.01, rib_tun[1]]);
+    translate([-sock[0] / 2, sock_y0, cav_z0 - 0.01]) cube([sock[0], sock[2] + 5, sock[1]]);
+    translate([-sock_out[0] / 2, sock_y1, cav_z0 + sock[1] / 2 - sock_out[1] / 2]) cube([sock_out[0], 10, sock_out[1]]);
 }
 module cable_run() translate([-run[0] / 2, ch_y1 - 1, cav_z0 - 0.01]) cube([run[0], neck_y - ch_y1 + 1, run[1]]);
 module chamber_void() translate([-chamber[0] / 2, ch_y0, -1]) cube([chamber[0], ch_y1 - ch_y0, pocket_h + 1]);
@@ -120,11 +135,11 @@ module chamber_void() translate([-chamber[0] / 2, ch_y0, -1]) cube([chamber[0], 
 // everything that must NOT become ballast space (walls of 2 mm around voids, solid neck root, screw bosses)
 module keepout() {
     translate([-chamber[0] / 2 - 2, ch_y0 - 2, 0]) cube([chamber[0] + 4, ch_y1 - ch_y0 + 4, 20]);
-    translate([-run[0] / 2 - 2, ch_y1, 0]) cube([run[0] + 4, neck_y - ch_y1 + chan_d, 20]);
+    translate([-run[0] / 2 - 2, ch_y1, 0]) cube([run[0] + 4, neck_y - ch_y1 + chan[1], 20]);
     translate([0, neck_y, 0]) scale([neck_w / neck_dd, 1, 1]) cylinder(d = neck_dd + 6, h = 20);
     for (a = bosses) translate([0, foot_c, 0]) rotate([0, 0, a]) translate([boss_r, 0, 0]) cylinder(d = 9, h = 20);
-    // USB slot + tunnel with 2 mm walls (no ballast there)
-    translate([-usb_tun[0] / 2 - 2, usb_y0 - 2, 0]) cube([usb_tun[0] + 4, 100, 20]);
+    // USB ribbon tunnel + socket pocket with 2 mm walls (no ballast there)
+    translate([-sock_out[0] / 2 - 2, neck_y, 0]) cube([sock_out[0] + 4, 100, 20]);
 }
 module ballast_cavity() difference() {
     intersection() {
@@ -151,21 +166,7 @@ module foot() {
         for (a = bosses) translate([0, foot_c, 0]) rotate([0, 0, a]) translate([boss_r, 0, -1]) cylinder(d = screw_hole, h = cav_z1);
         // pad screws (M3 self-tapping, from inside the cap)
         for (p = pad_screws) pod_place(elev, pod_c) translate([p[0], p[1], pod_back - pad[2] + 1]) cylinder(d = screw_hole, h = pad[2]);
-        // clearance for a straight USB-C plug overmold (up to 13 x 8 mm, 15 mm out of the cap) at the port position:
-        // with usb_angle 30 it would graze the pad's top corner
-        pod_place(elev, pod_c) translate([usb_pos[0], usb_pos[1], pod_back - 15]) rotate([0, 0, -usb_angle])
-            translate([-7.5, -5, 0]) cube([15, 10, 15 + 0.01]);
-        // USB cable: groove down the back of the neck, straight down through a slot in the foot top, then a
-        // tunnel along the bottom (closed by the bottom plate) to an opening in the back edge. The foot top
-        // stays closed apart from the slot.
-        translate([-usb_w / 2, usb_y0, foot_h]) cube([usb_w, 40, 100]);
-        // slot: only as wide as the groove where it cuts into the neck (y < neck back), full width behind it, and
-        // no higher than the foot top (v3.2 cut 2.4 mm into the neck, leaving its back hanging over the slot =
-        // the slicer's "floating cantilever")
-        translate([-usb_w / 2, usb_y0, plate_tb]) cube([usb_w, usb_slot[1], foot_h - plate_tb + 0.01]);
-        // (the wide part also cuts the neck fillet behind the neck, straight up, so nothing overhangs the slot)
-        translate([-usb_slot[0] / 2, neck_y + neck_dd / 2, plate_tb]) cube([usb_slot[0], usb_y0 + usb_slot[1] - neck_y - neck_dd / 2, foot_h - plate_tb + fillet_r + 0.1]);
-        translate([-usb_tun[0] / 2, usb_y0, -1]) cube([usb_tun[0], 100, plate_tb + usb_tun[1] + 1]);
+        usb_base();
     }
 }
 
@@ -184,7 +185,7 @@ module bottom_plate() {
 }
 
 module cap_for_pedestal() pod_cap() {
-    translate([chan_top[0], chan_top[1], pod_back - 1]) cylinder(d = chan_d, h = cap_t + 4);
+    translate([chan_top[0], chan_top[1], pod_back - 1]) chan_slot(cap_t + 4, 0.2);
     for (p = pad_screws) translate([p[0], p[1], pod_back - 1]) {
         cylinder(d = 3.4, h = cap_t + 4);
         translate([0, 0, 1 + 1.2]) cylinder(d = 6.4, h = cap_t + 4);   // head inside the pod
@@ -222,6 +223,6 @@ else assembly();
 knob   = pod_world([0, 0, ring_gap + 11.3], elev, pod_c);
 rear   = foot_c + foot_d / 2;
 arm    = (rear - knob[1]) * sin(elev) - knob[2] * cos(elev);   // < 0: tipping lever of the push
-echo(str("pedestal v2: foot Ø", foot_d, ", display centre ", pod_c[1], " mm, top ", pod_world([0, pod_d / 2, 0], elev, pod_c)[2],
+echo(str("pedestal v4: foot Ø", foot_d, ", display centre ", pod_c[1], " mm, top ", pod_world([0, pod_d / 2, 0], elev, pod_c)[2],
          " mm; pod ", pod_world([0, -pod_d / 2, -taper_from], elev, pod_c)[2] - foot_h, " mm above the foot; knob push lever ", -arm,
          " mm"));
