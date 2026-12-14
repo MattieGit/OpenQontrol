@@ -41,9 +41,20 @@ pod_chamfer = 1.2;
 cap_t      = 2.4;
 taper_from = 20;      // the shell is cylindrical for the first taper_from mm, then tapers to
 pod_back_d = 66;      // this Ø at the back (slimmer look; 22° cone, prints face down without supports)
-cap_boss_r = 29.2;    // radius of the 3 screw bosses for the cap
+cap_boss_r = 28.5;    // radius of the 3 screw bosses for the cap (v4: 29.2 → 28.5, ≥ 2 mm outer wall around an insert)
 cap_boss_a = [90, 210, 330];
-screw_hole = 2.6;     // M3 self-tapping into PETG
+screw_hole = 2.6;     // M3 self-tapping into PETG (inserts = false)
+// M3 heat-set inserts (v4, 2026-12-14; self-tapping screws wear the PETG): e.g. ruthex RX-M3x5.7 (Ø4.6,
+// length 5.7) in a Ø4.0 hole; below the insert a Ø3.2 hole leaves room for the screw tip. All screws M3x8.
+inserts    = true;
+insert_d   = 4.0;
+insert_l   = 5.7;
+boss_w     = 9;       // cap screw boss width (≥ 2.5 mm wall around the insert)
+// hole for a screw into a boss: mouth at z = 0, going up (+z) for depth mm
+module m3_hole(depth) {
+    if (inserts) { translate([0, 0, -1]) cylinder(d = insert_d, h = 1 + insert_l + 0.3); cylinder(d = 3.2, h = depth); }
+    else translate([0, 0, -1]) cylinder(d = screw_hole, h = depth + 1);
+}
 
 /* [USB-C cable opening (in the cap)] */
 usb_r      = 16;            // radius of the MaTouch's USB-C port (centre)
@@ -95,8 +106,8 @@ module pod_outer() rotate_extrude() polygon([[0, 0], [pod_d / 2 - pod_chamfer, 0
 module pod_inner() rotate_extrude() polygon([[0, -plate_t], [pod_d / 2 - pod_wall, -plate_t], [pod_d / 2 - pod_wall, -taper_from],
                                              [pod_back_d / 2 - pod_wall, -pod_len - 0.01], [pod_back_d / 2 - pod_wall, -pod_len - 1], [0, -pod_len - 1]]);
 // cap screw bosses: radial blocks with a 45° underside (prints face down), clipped to the outside of the shell
-module cap_bosses() for (a = cap_boss_a) rotate([0, 0, a]) translate([cap_boss_r - 3.25, -3.25, -pod_len])
-    hull() { cube([20, 6.5, 8]); translate([6.5, 0, 0]) cube([13.5, 6.5, 8 + 6.5]); }
+module cap_bosses() for (a = cap_boss_a) rotate([0, 0, a]) translate([cap_boss_r - boss_w / 2, -boss_w / 2, -pod_len])
+    hull() { cube([20, boss_w, 8]); translate([boss_w, 0, 0]) cube([20 - boss_w, boss_w, 8 + boss_w]); }
 
 // children() = extra solids on the shell (mount bosses; clipped to the outside); cable_hole = radial hole, pod frame
 module pod_front(cable_hole = undef) {
@@ -107,7 +118,7 @@ module pod_front(cable_hole = undef) {
             intersection() { pod_outer(); union() { cap_bosses(); children(); } }
         }
         matouch_bore();
-        for (a = cap_boss_a) rotate([0, 0, a]) translate([cap_boss_r, 0, -pod_len - 1]) cylinder(d = screw_hole, h = 10);
+        for (a = cap_boss_a) rotate([0, 0, a]) translate([cap_boss_r, 0, -pod_len]) m3_hole(9);
         if (!is_undef(cable_hole)) translate(cable_hole) rotate([90, 0, 0]) cylinder(d = 7, h = 10, center = true);
     }
 }
@@ -123,7 +134,7 @@ module pod_cap() {
             translate([0, 0, -pod_len]) difference() {
                 cylinder(d = pod_back_d - 2 * pod_wall - 0.4, h = 2);
                 translate([0, 0, -1]) cylinder(d = pod_back_d - 2 * pod_wall - 3.6, h = 4);
-                for (a = cap_boss_a) rotate([0, 0, a]) translate([cap_boss_r, 0, 0]) cube([12, 9, 6], center = true);
+                for (a = cap_boss_a) rotate([0, 0, a]) translate([cap_boss_r, 0, 0]) cube([boss_w + 3, boss_w + 0.6, 6], center = true);
             }
         }
         for (a = cap_boss_a) rotate([0, 0, a]) translate([cap_boss_r, 0, pod_back - 1]) {

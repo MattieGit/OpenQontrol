@@ -18,7 +18,7 @@
 //            flat, so every rib and boss starts on the bed (no supports, no floating islands)
 //            The neck root has an R6 fillet (v3.4: v3.3 snapped off at the sharp corner on the foot top). Slicer:
 //            6 walls, top surface pattern concentric, no ironing (the top is a slope): Bambu Studio presets (X2D, PETG) in bambu_presets/.
-//   bottom : bottom plate, full Ø120 disc under the foot, printed flat; 4x M3x8 countersunk into the foot; intake
+//   bottom : bottom plate, full Ø120 disc under the foot, printed flat; 4x M3x8 countersunk into inserts in the foot; intake
 //            slots under the sensor
 //   front  : pod front, printed face down     cap: pod back, printed flat
 // Assembly: (1) foot upside down: fill the ballast channels with steel shot (4.5 mm BBs; 71 cm3, ~330 g), level it off,
@@ -29,8 +29,11 @@
 //   cable slot and down the neck channel (the satellite cable shares it), out at the open bottom of the foot; lay
 //   the ribbon flat in the tunnel and press the female socket into the pocket at the back edge, opening outwards
 //   (a drop of hot glue keeps it from moving when a cable is pulled out). The bottom plate then clamps it.
-//   (3) cap onto the neck pad: 2x M3x8 pan or socket head from inside the cap (an M3x10 would bottom out in the
-//   7 mm pad hole: 1.2 mm floor under the head + 7 mm hole).
+//   Heat-set inserts first (M3, Ø4.6 x 5.7 mm, e.g. ruthex RX-M3x5.7; soldering iron ~230 °C for PETG, press
+//   straight and flush): 4 in the foot's plate bosses, 2 in the neck pad, 3 in the pod front's cap bosses.
+//   All screws M3x8 (inserts = false in matouch_pod.scad gives the old self-tapping holes).
+//   (3) cap onto the neck pad: 2x M3x8 pan or socket head from inside the cap (1.2 mm floor under the head;
+//   the 7.2 mm hole in the pad takes the tip).
 //   (5) satellite cable and the extension's angled plug into the MaTouch: USB-C port at 4 o'clock seen from the
 //   front, the plug's ribbon pointing at the centre of the back (the spare ribbon folds behind the MaTouch); pod
 //   front onto the cap: 3x M3x8 countersunk from the back. (6) MaTouch in, port at 4 o'clock (firmware
@@ -51,9 +54,9 @@ foot_wall = 3;
 top_skin = 3;
 neck_w   = 30;
 neck_dd  = 20;
-pad      = [30, 30, 8];   // x, y (along the cap), thickness behind the cap (v4: 30 wide, screws moved out for the channel)
+pad      = [33, 30, 8];   // x, y (along the cap), thickness behind the cap (v4: wider, screws moved out for the channel + inserts)
 pad_y0   = -22;
-pad_screws = [[-11, -14], [11, -14]];   // v4: ±11 (the cable channel passes between them)
+pad_screws = [[-11.5, -14], [11.5, -14]];   // v4: the cable channel passes between them (≥ 2 mm walls round the inserts)
 chan     = [14, 9];       // cable channel up the neck (x, y): the extension's female end (11 x 5.5) and the
                           // satellite's PicoBlade/JST-SH plugs pass through
 chan_top = [0, -4];       // where it comes out in the cap (pod frame), just inside the angled plug's ribbon end
@@ -163,9 +166,10 @@ module foot() {
         translate([-sat_w / 2 - 0.15, board_y0 - 0.15, pocket_h - 0.01]) cube([sat_w + 0.3, sat_len + 0.3, sat_t + 0.05]);
         for (x = [-4.5 : 3 : 4.5]) translate([x - 0.9, foot_c - foot_d / 2 - 1, plate_tb + 0.6]) cube([1.8, sens_y - foot_c + foot_d / 2 + 1, 5]);
         // plate screws
-        for (a = bosses) translate([0, foot_c, 0]) rotate([0, 0, a]) translate([boss_r, 0, -1]) cylinder(d = screw_hole, h = cav_z1);
+        for (a = bosses) translate([0, foot_c, 0]) rotate([0, 0, a]) translate([boss_r, 0, plate_tb]) m3_hole(9);
         // pad screws (M3 self-tapping, from inside the cap)
-        for (p = pad_screws) pod_place(elev, pod_c) translate([p[0], p[1], pod_back - pad[2] + 1]) cylinder(d = screw_hole, h = pad[2]);
+        // (into the pad from the cap face: the hole points away from the cap, -z in the pod frame)
+        for (p = pad_screws) pod_place(elev, pod_c) translate([p[0], p[1], pod_back]) mirror([0, 0, 1]) m3_hole(7.2);
         usb_base();
     }
 }
