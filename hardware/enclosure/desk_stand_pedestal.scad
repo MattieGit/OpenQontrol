@@ -151,6 +151,10 @@ module foot() {
         for (a = bosses) translate([0, foot_c, 0]) rotate([0, 0, a]) translate([boss_r, 0, -1]) cylinder(d = screw_hole, h = cav_z1);
         // pad screws (M3 self-tapping, from inside the cap)
         for (p = pad_screws) pod_place(elev, pod_c) translate([p[0], p[1], pod_back - pad[2] + 1]) cylinder(d = screw_hole, h = pad[2]);
+        // clearance for a straight USB-C plug overmold (up to 13 x 8 mm, 15 mm out of the cap) at the port position:
+        // with usb_angle 30 it would graze the pad's top corner
+        pod_place(elev, pod_c) translate([usb_pos[0], usb_pos[1], pod_back - 15]) rotate([0, 0, -usb_angle])
+            translate([-7.5, -5, 0]) cube([15, 10, 15 + 0.01]);
         // USB cable: groove down the back of the neck, straight down through a slot in the foot top, then a
         // tunnel along the bottom (closed by the bottom plate) to an opening in the back edge. The foot top
         // stays closed apart from the slot.

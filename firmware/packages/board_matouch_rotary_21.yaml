@@ -11,6 +11,8 @@
 
 substitutions:
   wifi_output_power: 8.5dB   # default 20 dB gave TX retries/handshake timeouts on the PCB antenna
+  # Image rotation in 90° steps (0/90/180/270, clockwise); touch follows the display.
+  display_rotation: "0"
 
 esphome:
   name: ${name}
@@ -78,6 +80,7 @@ display:
   - platform: mipi_rgb
     id: round_display
     model: CUSTOM
+    rotation: ${display_rotation}
     dimensions:
       width: 480
       height: 480

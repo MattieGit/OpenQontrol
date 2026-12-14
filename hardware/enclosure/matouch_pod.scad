@@ -7,9 +7,13 @@
 //
 // Parts: POD FRONT (plate + collar + round shell; print face down, no supports) and POD CAP (closes the back;
 // print flat). 3x M3x8 countersunk from the back join them.
-// Power: a regular USB-C cable straight into the MaTouch. Mount the display with its USB-C port at the TOP: the
-// port faces backwards, and the plug goes in through the opening in the cap (a straight plug sticks out of the
-// back by ~5-15 mm, an angled plug stays inside). No backpack: the satellite plugs into the MaTouch's I2C port.
+// Power: a regular USB-C cable straight into the MaTouch. The port faces backwards and the plug goes in through
+// the opening in the cap (a straight plug sticks out of the back by ~5-15 mm, an angled plug stays inside). No
+// backpack: the satellite plugs into the MaTouch's I2C port.
+// Orientation (v2, 2026-12-14): with the port at the top the image sits ~120° anticlockwise. The firmware turns
+// the image 90° (board package substitution display_rotation: "90"), the remaining 30° is mechanical: the MaTouch
+// sits with its USB-C port at ~1 o'clock seen from the front (11 o'clock from the back), and the cap opening is
+// there (usb_angle). The bottom half of the cap is the neck mount, so the 4/7 o'clock alternatives don't fit.
 
 /* [MaTouch (as adapter_ring.scad)] */
 matouch_front_d = 79;
@@ -42,7 +46,9 @@ cap_boss_a = [90, 210, 330];
 screw_hole = 2.6;     // M3 self-tapping into PETG
 
 /* [USB-C cable opening (in the cap)] */
-usb_pos    = [0, 16];       // centre, pod frame x/y: behind the MaTouch's USB-C port with the port at the top
+usb_r      = 16;            // radius of the MaTouch's USB-C port (centre)
+usb_angle  = 30;            // port position, degrees clockwise from the top seen from the front (0 = top, v1)
+usb_pos    = [usb_r * sin(usb_angle), usb_r * cos(usb_angle)];   // pod frame x/y (x = right seen from the front)
 usb_open   = [17, 14];      // generous: fits common plug overmolds (~12-15 x 6-9 mm) and the port position tolerance
 
 /* [Satellite (SHT45 + STCC4)] */
@@ -124,7 +130,7 @@ module pod_cap() {
             translate([0, 0, 1]) cylinder(d1 = 6.6, d2 = 3.2, h = 1.7);
         }
         // USB-C cable opening: the plug goes in from behind, straight onto the MaTouch's port
-        translate([usb_pos[0], usb_pos[1], pod_back - 1])
+        translate([usb_pos[0], usb_pos[1], pod_back - 1]) rotate([0, 0, -usb_angle])
             linear_extrude(cap_t + 4) offset(r = 3) square([usb_open[0] - 6, usb_open[1] - 6], center = true);
         children();
     }
@@ -136,10 +142,11 @@ module ghost_matouch() {
     color([0.04, 0.07, 0.11]) translate([0, 0, ring_gap + 11.3]) cylinder(d = 53, h = 0.3);
     color([0.55, 0.57, 0.6]) translate([0, 0, ring_gap - matouch_neck_len]) cylinder(d = matouch_back_d, h = matouch_neck_len);
 }
-// a regular straight USB-C cable in the MaTouch's port (port at the top), sticking out of the cap and bending down
+// a regular straight USB-C cable in the MaTouch's port, sticking out of the cap and bending down
 module ghost_usb_socket() {
     plug_end = ring_gap - matouch_neck_len - 28;
-    color([0.2, 0.2, 0.22]) translate([usb_pos[0] - 6, usb_pos[1] - 3.5, plug_end]) cube([12, 7, 28]);
+    color([0.2, 0.2, 0.22]) translate([usb_pos[0], usb_pos[1], plug_end]) rotate([0, 0, -usb_angle])
+        translate([-6, -3.5, 0]) cube([12, 7, 28]);
     color([0.25, 0.25, 0.27]) {
         hull() { translate([usb_pos[0], usb_pos[1], plug_end]) sphere(d = 4, $fn = 24);
                  translate([usb_pos[0], usb_pos[1] - 4, plug_end - 7]) sphere(d = 4, $fn = 24); }
