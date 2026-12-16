@@ -32,4 +32,5 @@ the same channel as their access points. With several access points on different
 ## Wiring the XIAO
 
 See the header of `firmware/packages/board_xiao_esp32s3.yaml` (I2C D4/D5, UART D6/D7,
-I2C pull-ups needed: fit the backpack's DNP 4.7 k).
+I2C at 10 kHz on the ESP32's internal pull-ups, so no resistors are needed with a short cable;
+for a longer one, fit the backpack's DNP 4.7 k R16/R17).
