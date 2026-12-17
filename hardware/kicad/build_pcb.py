@@ -3,7 +3,7 @@
 KiCad 9 Python API. Routing is left to KiCad's interactive router (or Freerouting).
 
 Parts and nets come from gen_netlist.py; placement lives here. Run inside the
-KiCad environment (LXC 115):  python3 build_pcb.py
+KiCad 9 environment with the Python API (pcbnew):  python3 build_pcb.py
 Output: backpack/backpack.kicad_pcb, satellite/satellite.kicad_pcb (+ .kicad_pro).
 """
 import os
