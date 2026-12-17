@@ -60,8 +60,10 @@ pad_screws = [[-11.5, -14], [11.5, -14]];   // v4: the cable channel passes betw
 chan     = [14, 9];       // cable channel up the neck (x, y): the extension's female end (11 x 5.5) and the
                           // satellite's PicoBlade/JST-SH plugs pass through
 chan_top = [0, -4];       // where it comes out in the cap (pod frame), just inside the angled plug's ribbon end
-sock     = [11.4, 5.7, 24.5];   // pocket for the extension's female end (w, h, length; floor = bottom plate)
-sock_out = [14, 9];       // recess around the socket opening in the back edge (room for a cable's plug overmold)
+sock     = [11.4, 6.7, 24.5];   // pocket for the extension's female end (w, h, length; floor = bottom plate);
+                                // h 6.7 = the 5.5 mm socket + 1.2 (v4.1: +1 mm at the top, the real socket was tight)
+sock_out = [14, 10];      // recess around the socket opening in the back edge (room for a cable's plug overmold);
+                          // v4.1: +1 mm at the top only (its bottom stays where it was, it is centred on the pocket)
 rib_tun  = [10, 3.5];     // ribbon tunnel from the neck to the pocket (w, h); narrower than the socket = push stop
 sock_y1  = foot_c + foot_d / 2 - 0.6;  // socket face, just inside the back edge (x = 0)
 sock_y0  = sock_y1 - sock[2];
