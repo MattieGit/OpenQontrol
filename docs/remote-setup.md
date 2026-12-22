@@ -16,6 +16,26 @@ The two talk directly over UDP on the normal Wi-Fi network (ESPHome `udp` +
 the same on both) and with a rolling code against replays. It runs alongside each device's
 normal Wi-Fi/API connection to Home Assistant; HA is not needed for control.
 
+### Creating the link key
+
+ESPHome turns any string into a 256-bit key (SHA-256), but use a long random one: 32 random
+bytes written as 64 hex characters. Generate it once, on any computer:
+
+```
+openssl rand -hex 32
+# or
+python3 -c "import secrets; print(secrets.token_hex(32))"
+```
+
+Put exactly the same value in the `secrets.yaml` of BOTH devices (display and bridge):
+
+```yaml
+openqontrol_link_key: "3f9c...a1"   # the 64 hex characters from above
+```
+
+A different key on one side shows up as "Bridge connected" / "Display connected" staying off
+in Home Assistant. Changing the key later means reflashing both.
+
 - Display → bridge (every 5 s and on change): room temperature, humidity, and commands
   (target + heat on/off + a sequence number; applied once per new number).
 - Bridge → display: target, heat on/off, heating, failsafe, outside and hot-water temperature.
