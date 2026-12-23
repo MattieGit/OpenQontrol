@@ -8,7 +8,8 @@
 # the menu / settings rows, swipes left/right between home, info and settings, swipe
 # down = home. The first touch of a dimmed screen only wakes it.
 # Menu: heating on/off, "Extra warm water" (ha_info), Info, Settings, back. Settings:
-# Wi-Fi, IP, HA connection, sensor offset, ESPHome version; brightness (100/70/40 %). Info page (Nest
+# Wi-Fi, IP, HA connection, sensor offset, ESPHome version; brightness (100/70/40 %),
+# restart (press twice within 5 s: "Druk nogmaals" first, so a bump never reboots). Info page (Nest
 # style): heat pump status as a coloured line at the top, then a grid of tiles (large
 # value, small grey label): room, humidity, CO2 (with sensor_stcc4), outside, supply,
 # hot water; along the bottom edge two Nest-style icons, home and settings: turn the
@@ -27,7 +28,8 @@ substitutions:
   # Row geometry, shared by drawing and touch hit-testing
   menu_y0: "142"
   menu_pitch: "56"
-  settings_y0: "340"
+  settings_y0: "300"
+  settings_pitch: "52"     # three rows: brightness, restart, back
   echo_timeout_ms: "5000"   # confirmed target must be reported back within this time
   swipe_min: "70"           # px of travel for a swipe; less is a tap
   edge_dx: "62"             # info page: home / settings icons along the bottom edge
@@ -257,8 +259,8 @@ display:
                  id(info_sel) == 0 ? "Home" : "Instellingen");
       } else {
         // Settings page: status rows as a two-column table (grey label right-aligned
-        // left of the centre, white value left-aligned right of it), then two
-        // selectable rows (knob or tap): brightness and back.
+        // left of the centre, white value left-aligned right of it), then three
+        // selectable rows (knob or tap): brightness, restart and back.
         const Color grey(150, 150, 150);
         it.print(cx, 98, id(font_label), grey, TextAlign::CENTER, "INSTELLINGEN");
         char v[40];
@@ -266,24 +268,25 @@ display:
           it.print(cx - 10, y, id(font_label), grey, TextAlign::CENTER_RIGHT, label);
           it.print(cx + 10, y, id(font_label), vc, TextAlign::CENTER_LEFT, value);
         };
-        int y = 148;
+        int y = 136;
         const float rssi = wifi::global_wifi_component->wifi_rssi();
         snprintf(v, sizeof(v), "%.0f dBm", rssi);
-        row(y, "Wi-Fi", v, rssi < -75 ? Color(255, 176, 0) : white); y += 34;
+        row(y, "Wi-Fi", v, rssi < -75 ? Color(255, 176, 0) : white); y += 30;
         const auto ips = wifi::global_wifi_component->wifi_sta_ip_addresses();
         ips[0].str_to(v);   // v is >= network::IP_ADDRESS_BUFFER_SIZE
-        row(y, "IP", v, white); y += 34;
-        row(y, "Home Assistant", online ? "verbonden" : "geen verbinding", online ? white : Color(255, 176, 0)); y += 34;
+        row(y, "IP", v, white); y += 30;
+        row(y, "Home Assistant", online ? "verbonden" : "geen verbinding", online ? white : Color(255, 176, 0)); y += 30;
         snprintf(v, sizeof(v), "%.1f", (float) ${temp_offset});
         for (char *q = v; *q; q++) if (*q == '.') *q = ',';
         strncat(v, "°", sizeof(v) - strlen(v) - 1);
-        row(y, "Sensor-offset", v, white); y += 34;
+        row(y, "Sensor-offset", v, white); y += 30;
         row(y, "ESPHome", ESPHOME_VERSION, white);
-        const char *items[2] = {nullptr, "Terug"};
+        const bool armed = millis() < id(restart_armed_until);
+        const char *items[3] = {nullptr, armed ? "Druk nogmaals" : "Herstarten", "Terug"};
         snprintf(v, sizeof(v), "Helderheid %d%%", (int) roundf(id(bright_full) * 100));
         items[0] = v;
-        for (int i = 0; i < 2; i++) {
-          const int yy = ${settings_y0} + i * ${menu_pitch};
+        for (int i = 0; i < 3; i++) {
+          const int yy = ${settings_y0} + i * ${settings_pitch};
           const bool sel = id(settings_sel) == i;
           if (sel) {
             const Color pill(55, 55, 55);
@@ -291,7 +294,8 @@ display:
             it.filled_circle(cx - 130, yy, 25, pill);
             it.filled_circle(cx + 130, yy, 25, pill);
           }
-          it.print(cx, yy, id(font_menu), sel ? white : Color(140, 140, 140), TextAlign::CENTER, items[i]);
+          const Color fg = (i == 1 && armed) ? Color(255, 176, 0) : (sel ? white : Color(140, 140, 140));
+          it.print(cx, yy, id(font_menu), fg, TextAlign::CENTER, items[i]);
         }
       }
 
@@ -302,7 +306,7 @@ touchscreen:
     #   tap: home with a pending change = confirm (as the knob press; a tap never sets
     #        a temperature by itself); home otherwise = info; menu = the tapped item;
     #        info = the tapped edge icon (cogwheel = settings), elsewhere = home;
-    #        settings = the tapped row (brightness / back)
+    #        settings = the tapped row (brightness / restart / back)
     on_touch:
       - lambda: |-
           id(touch_woke) = id(dimmed);
@@ -331,16 +335,16 @@ touchscreen:
             if (dy > 0 && !(page == 0 && id(pending))) page = 0;
           } else {
             const int x = id(touch_x0), y = id(touch_y0);
-            auto row_at = [&](int y0, int n) -> int {
+            auto row_at = [&](int y0, int n, int pitch) -> int {
               if (abs(x - 240) > 170) return -1;
-              const int i = (y - y0 + ${menu_pitch} / 2) / ${menu_pitch};
-              return (y >= y0 - ${menu_pitch} / 2 && i >= 0 && i < n) ? i : -1;
+              const int i = (y - y0 + pitch / 2) / pitch;
+              return (y >= y0 - pitch / 2 && i >= 0 && i < n) ? i : -1;
             };
             if (page == 0) {
               if (id(pending)) { id(knob_press).execute(); return; }
               if (millis() >= id(press_lock_until)) { page = 2; id(info_sel) = 0; }
             } else if (page == 1) {
-              const int i = row_at(${menu_y0}, 5);
+              const int i = row_at(${menu_y0}, 5, ${menu_pitch});
               if (i >= 0) { id(menu_sel) = i; id(knob_press).execute(); return; }
             } else if (page == 2) {
               // the edge icons (generous 45 px targets); anywhere else = home
@@ -349,7 +353,7 @@ touchscreen:
               if (dr * dr + hy * hy < 45 * 45) { page = 3; id(settings_sel) = 0; }
               else page = 0;
             } else if (page == 3) {
-              const int i = row_at(${settings_y0}, 2);
+              const int i = row_at(${settings_y0}, 3, ${settings_pitch});
               if (i >= 0) { id(settings_sel) = i; id(knob_press).execute(); return; }
             }
           }
@@ -441,8 +445,11 @@ globals:
   - id: info_sel         # info page edge icons: 0 home, 1 settings
     type: int
     initial_value: "0"
-  - id: settings_sel     # 0 brightness, 1 back
+  - id: settings_sel     # 0 brightness, 1 restart, 2 back
     type: int
+    initial_value: "0"
+  - id: restart_armed_until   # millis() until a second press restarts (settings page)
+    type: uint32_t
     initial_value: "0"
   - id: bright_full      # backlight level when awake (settings page)
     type: float
@@ -518,6 +525,11 @@ globals:
     initial_value: "false"
 
 script:
+  - id: restart_disarm   # redraw once the restart confirmation window has passed
+    mode: restart
+    then:
+      - delay: 5100ms
+      - lambda: 'id(round_display).update();'
   - id: wake
     then:
       - lambda: |-
@@ -551,7 +563,7 @@ script:
           } else if (id(ui_page) == 2) {
             id(info_sel) = (id(info_sel) + dir + 2) % 2;
           } else if (id(ui_page) == 3) {
-            id(settings_sel) = (id(settings_sel) + dir + 2) % 2;
+            id(settings_sel) = (id(settings_sel) + dir + 3) % 3;
           }
           id(round_display).update();
   - id: knob_press
@@ -597,7 +609,16 @@ script:
               else id(ui_page) = 0;
               break;
             case 3:
-              if (id(settings_sel) == 0) {
+              if (id(settings_sel) == 1) {
+                // Restart: the first press arms it for 5 s ("Druk nogmaals"), the second
+                // reboots. Under 10 min offline, HA leaves Qube control with the knob.
+                if (millis() < id(restart_armed_until)) {
+                  ESP_LOGW("ui", "Restart requested from the settings menu");
+                  App.safe_reboot();
+                }
+                id(restart_armed_until) = millis() + 5000;
+                id(restart_disarm).execute();
+              } else if (id(settings_sel) == 0) {
                 const float b = id(bright_full);
                 id(bright_full) = b > 0.85f ? 0.7f : b > 0.55f ? 0.4f : 1.0f;
                 auto call = id(backlight).turn_on();
