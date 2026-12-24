@@ -79,7 +79,10 @@ Plan an afternoon for the build and the desk test, and keep the LinQ: you can go
    `api_encryption_key` and `ota_password` to `secrets.yaml`. In the yaml:
    - set `name` / `friendly_name`;
    - enable `co2: !include packages/sensor_stcc4.yaml` if your sensor board is the *with-co2* variant;
-   - check the HA entity IDs in the substitutions (the defaults are the Qube integration's).
+   - check the HA entity IDs in the substitutions (the defaults are the Qube integration's);
+   - `outside_tx_entity`: the HA sensor with your outdoor temperature (see step 9.4). Either set your own
+     entity here, or keep the default `sensor.outdoor_temperature` and create an HA template sensor with
+     that ID pointing at your sensor (you can then change the source in HA without reflashing).
 4. **First flash over USB.** Connect the MaTouch's own USB-C port straight to your computer (not through the
    backpack's pigtail: that one has no data lines) and install from the ESPHome dashboard. Later updates go
    over Wi-Fi.
@@ -101,7 +104,15 @@ Plan an afternoon for the build and the desk test, and keep the LinQ: you can go
    2. If HA has its own Qube thermostat, switch it **off** - or import the
       [hand-over blueprint](home-assistant/blueprints/openqontrol_handover.yaml), which does this for you.
    3. Set "Qube control" to **Thermostat**.
-   4. Within a few seconds: status `LinQ: demand …`, "Qube responding" on, "RS485 Modbus exceptions" 0. Raise
+   4. **Outdoor temperature.** The LinQ also sent the Qube an outdoor temperature from its weather data. If
+      your Qube has no outdoor sensor of its own (terminals XP1-7/10 unused), its weather curve depends on
+      that value: without the LinQ it stays frozen at the last one. Check the Qube's outside temperature in
+      HA against a real one. If it does not follow, switch **"Send outside temperature to the Qube"** on
+      (source `outside_tx_entity`, step 3) and check that the Qube's value follows within a minute. With an
+      outdoor sensor of its own, leave it off. "Outside temperature fault" and "Buitentemp. fout" on the
+      display warn when the value cannot be kept up to date
+      ([master-mode.md](docs/master-mode.md#sending-the-outside-temperature-to-the-qube)).
+   5. Within a few seconds: status `LinQ: demand …`, "Qube responding" on, "RS485 Modbus exceptions" 0. Raise
       the target 1 K above the room: the heat pump should start after its own delays.
 10. **Optional:** import the [hot-water](home-assistant/blueprints/openqontrol_hot_water.yaml) blueprint for
     "Extra warm water", and the [CO2 calibration](home-assistant/blueprints/openqontrol_co2_calibration.yaml)

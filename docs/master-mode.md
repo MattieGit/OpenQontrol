@@ -58,7 +58,9 @@ the first install: frozen at 6.2 °C, later 0.0 °C after a Qube restart).
 
 Switch **"Send outside temperature to the Qube"** (config, default off) writes it every 10 s in LinQ
 emulation, from `outside_tx_entity` (substitution, e.g. a weather station). Point it at a real outdoor
-sensor, never at the Qube's own outside temperature entity. It writes only while HA is connected and the
+sensor, never at the Qube's own outside temperature entity. The default is `sensor.outdoor_temperature`:
+keep it and create an HA template sensor with that ID (state = your outdoor sensor) to choose or change the
+source in HA without reflashing. It writes only while HA is connected and the
 value lies between −35 and +45 °C; otherwise the Qube keeps the last value. Check afterwards that the
 Qube's outside temperature (HA integration, or "Outside temperature" here with source Qube) follows.
 

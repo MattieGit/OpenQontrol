@@ -16,6 +16,13 @@ substitutions:
   dhw_temp_entity: sensor.qube_temp_dhw
   climate_entity: climate.qube_thermostat
   failsafe_climate_entity: climate.qube_thermostat
+  # control_qube_master, optional "Send outside temperature to the Qube": HA sensor
+  # (°C) with a real outdoor temperature (weather station, outdoor sensor, weather
+  # integration). Only needed when the Qube has no outdoor sensor of its own on
+  # XP1-7/10 and took it from the LinQ. Never the Qube's own outside entity above:
+  # that would write its frozen value back. Leave the default and create a template
+  # sensor sensor.outdoor_temperature in HA to change the source without reflashing.
+  outside_tx_entity: sensor.outdoor_temperature
   rs485_rx_inverted: "false"
 
 packages:
