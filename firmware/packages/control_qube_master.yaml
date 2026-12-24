@@ -23,6 +23,16 @@
 #                    (f32 221) and heat demand (coil 19). Needs "LinQ room" enabled
 #                    on the Qube. Verified on the first install (2026-12-02): the
 #                    Qube takes the room temperature and demand and starts heating.
+#                    Optional, switch "Send outside temperature to the Qube": the
+#                    outside temperature (f32 158) every 10 s from ${outside_tx_entity},
+#                    as the LinQ did from its weather data. Needed when the Qube has
+#                    no outdoor sensor of its own on XP1-7/10 and takes the outside
+#                    temperature (and so its weather curve) from the LinQ: without
+#                    it the Qube keeps the last value the LinQ wrote. Written only
+#                    while HA is connected and the value is plausible
+#                    (${outside_min}..${outside_max} °C); otherwise the Qube keeps the
+#                    last value. Use a real outdoor sensor here, NOT the Qube's own
+#                    outside temperature entity (that would write the value back).
 #   Direct demand  - writes coil 67 (HA integration's modbus_demand). DOES NOT WORK
 #                    over RS485 (the port has its own map: acknowledged, but the
 #                    Qube does not heat). Kept for experiments.
@@ -65,6 +75,7 @@ substitutions:
   room_max: "35"
   outside_min: "-35"
   outside_max: "45"
+  outside_tx_entity: sensor.outdoor_temperature   # source for the optional outside write (f32 158)
 
 esphome:
   on_boot:
@@ -84,9 +95,9 @@ preferences:
 
 globals:
   - id: qm_sent          # last send per job: 0 coil22, 1 demand, 2 room, 3 setpoint, 4 humidity,
-                         # 5 outside read, 6 DHW read, 7 DHW program coil 62
-    type: std::array<uint32_t, 8>
-    initial_value: "std::array<uint32_t, 8>{}"
+                         # 5 outside read, 6 DHW read, 7 DHW program coil 62, 8 outside write
+    type: std::array<uint32_t, 9>
+    initial_value: "std::array<uint32_t, 9>{}"
   - id: qm_demand_sent   # -1 unknown, 0/1 last demand value written
     type: int
     initial_value: "-1"
@@ -303,6 +314,15 @@ script:
               : c->action == climate::CLIMATE_ACTION_HEATING ? "heating" : "idle");
       - component.update: round_display
 
+switch:
+  - platform: template
+    id: outside_tx
+    name: "Send outside temperature to the Qube"
+    entity_category: config
+    icon: mdi:thermometer-chevron-up
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
+
 climate:
   - platform: thermostat
     id: knob_climate
@@ -354,6 +374,10 @@ sensor:
     accuracy_decimals: 0
     update_interval: 60s
     lambda: "return id(bus_exceptions);"
+  # Source for the optional outside-temperature write (LinQ emulation)
+  - platform: homeassistant
+    id: ha_outside_tx
+    entity_id: ${outside_tx_entity}
   # Fallback room sensor for the failsafe
   - platform: homeassistant
     id: ha_room_sub
@@ -532,6 +556,14 @@ interval:
             // before the 2 s jobs: with four of them every tick is taken and these starved
             if (due(5, 30000)) { id(qm_read_f32).execute(18); sent[5] = now; return; }
             if (due(6, 30000)) { id(qm_read_f32).execute(16); sent[6] = now; return; }
+            // Optional outside temperature (f32 158), like the LinQ: only from a live HA
+            // value (a homeassistant sensor keeps its last value when the link drops).
+            if (id(outside_tx).state && online && due(8, 10000)) {
+              const float ot = id(ha_outside_tx).state;
+              if (id(ha_outside_tx).has_state() && !std::isnan(ot) && ot >= ${outside_min} && ot <= ${outside_max}) {
+                id(qm_write_f32).execute(158, ot); sent[8] = now; return;
+              }
+            }
             // Optional DHW program (UNTESTED, needs "LinQ DHW" enabled on the Qube): coil 62 = 1
             // inside the daily window, like the LinQ's own DHW program. "Off" writes nothing
             // (one 0 when it is switched off).

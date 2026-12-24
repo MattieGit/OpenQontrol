@@ -48,6 +48,20 @@ is used while it is valid (fresh within 2 min, between −35 and +45 °C); other
 temperature source used" shows which one is active, or `unavailable`. The value is shown on the info page and
 used by the failsafe.
 
+### Sending the outside temperature to the Qube
+
+The LinQ also wrote the **outside temperature** (f32 158, from its weather data). A Qube without an
+outdoor sensor of its own on XP1-7/10 (the installation manual lists that sensor as optional with a
+LinQ Up) takes the outside temperature, and so its **weather curve**, from those writes. Without them it
+keeps the last value the LinQ sent: after a LinQ swap the curve sits at one fixed temperature (seen on
+the first install: frozen at 6.2 °C, later 0.0 °C after a Qube restart).
+
+Switch **"Send outside temperature to the Qube"** (config, default off) writes it every 10 s in LinQ
+emulation, from `outside_tx_entity` (substitution, e.g. a weather station). Point it at a real outdoor
+sensor, never at the Qube's own outside temperature entity. It writes only while HA is connected and the
+value lies between −35 and +45 °C; otherwise the Qube keeps the last value. Check afterwards that the
+Qube's outside temperature (HA integration, or "Outside temperature" here with source Qube) follows.
+
 ## Safety rules built in
 
 - **TX only with no other master on the bus:** the backpack keeps TX blocked while another controller (a LinQ)
@@ -102,6 +116,7 @@ once, when both sensors have been stable for an hour.
 | Room sensor fault (diagnostic, problem) | the failsafe is active |
 | Outside temperature / Hot water temperature | from the Qube over RS485, HA as the fallback |
 | Outside temperature source (config) / … used (diagnostic) | see above |
+| Send outside temperature to the Qube (config) | LinQ emulation: write f32 158 from `outside_tx_entity` |
 | Warm water program, window start / end (config) | see Hot water |
 | Extra warm water (button), Hot water request (event) | see Hot water |
 | CO2 calibration (diagnostic) | result of the last calibration (with the STCC4) |
