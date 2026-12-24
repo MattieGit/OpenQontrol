@@ -17,7 +17,9 @@
 # is offline.
 # CO2 above the alert threshold (sensor_stcc4): small amber CO2 icon on the home screen. A room-sensor fault
 # (control_qube_master failsafe) shows "STORING" / "Sensorfout" and the failsafe
-# target; the knob then does not change the target.
+# target; the knob then does not change the target. An outside-temperature write fault
+# (control_qube_master, optional) shows "Buitentemp. fout" in amber on the home screen and
+# an amber BUITEN tile; the room-sensor failsafe text takes precedence.
 # Needs: board_matouch_rotary_21, sensor_sht45, ha_info and ONE control package
 # (control_ha or control_qube_master): both provide ctl_target, ctl_mode,
 # ctl_action and the scripts apply_target / set_heating.
@@ -166,6 +168,9 @@ display:
         } else if (id(pending) || id(echo_wait) || now < id(set_ok_until) || now < id(set_fail_until)
                    || now < id(cancelled_until)) {
           // feedback drawn above
+        } else if (id(out_fault)) {
+          // The Qube's weather curve sits at an old outside value: show it, it matters.
+          it.print(cx, 338, id(font_label), Color(255, 176, 0), TextAlign::CENTER, "Buitentemp. fout");
         } else if (dhw_run) {
           it.print(cx, 338, id(font_label), soft, TextAlign::CENTER, "Warm water bezig");
         } else if (have_out) {
@@ -227,7 +232,8 @@ display:
           snprintf(t, sizeof(t), "%.0f", id(co2_ppm));
           tiles.push_back({t, id(co2_alert) ? "CO2 · LUCHTEN" : "CO2 PPM", id(co2_alert) ? amber : white, id(co2_alert) ? amber : grey});
         }
-        tiles.push_back({have_out ? deg(id(outside_temp).state) : "--", "BUITEN", have_out ? white : grey, grey});
+        if (id(out_fault)) tiles.push_back({have_out ? deg(id(outside_temp).state) : "--", "BUITEN · FOUT", amber, amber});
+        else tiles.push_back({have_out ? deg(id(outside_temp).state) : "--", "BUITEN", have_out ? white : grey, grey});
         if (id(supply_temp).has_state() && !std::isnan(id(supply_temp).state))
           tiles.push_back({deg(id(supply_temp).state), "AANVOER", white, grey});
         if (!std::isnan(id(dhw_temp).state))
@@ -510,6 +516,10 @@ globals:
   - id: fs_mode            # 0 none, 1 HA fallback sensor at failsafe_target, 2 weather curve
     type: int
     initial_value: "0"
+  # Outside-temperature write fault (control_qube_master, optional write to the Qube).
+  - id: out_fault
+    type: bool
+    initial_value: "false"
   - id: dimmed
     type: bool
     initial_value: "false"

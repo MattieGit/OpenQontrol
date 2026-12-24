@@ -62,6 +62,21 @@ sensor, never at the Qube's own outside temperature entity. It writes only while
 value lies between −35 and +45 °C; otherwise the Qube keeps the last value. Check afterwards that the
 Qube's outside temperature (HA integration, or "Outside temperature" here with source Qube) follows.
 
+While the switch is on (and the knob controls the Qube in LinQ emulation), **"Outside temperature fault"**
+(problem) turns on when:
+
+- nothing could be written for 5 min (`outside_tx_fault_min`): HA offline, the source unavailable or
+  implausible, or transmitting blocked by another controller on the bus;
+- the Qube's read-back outside temperature differs from the written value by more than 1.5 K for 5 min
+  (the Qube does not take it, e.g. it has its own outdoor sensor);
+- the source value has not changed for 6 h (`outside_tx_stale_h`): a frozen source.
+
+The display then shows **"Buitentemp. fout"** in amber on the home screen (below the target) and an amber
+"BUITEN · FOUT" tile on the info page, because the Qube's weather curve is running on an old value.
+"Outside temperature write status" (diagnostic) gives the reason and the last value written. Use the fault
+sensor for a notification in HA (an HA-offline fault can only be seen on the display, or by HA once the
+link is back).
+
 ## Safety rules built in
 
 - **TX only with no other master on the bus:** the backpack keeps TX blocked while another controller (a LinQ)
@@ -117,6 +132,7 @@ once, when both sensors have been stable for an hour.
 | Outside temperature / Hot water temperature | from the Qube over RS485, HA as the fallback |
 | Outside temperature source (config) / … used (diagnostic) | see above |
 | Send outside temperature to the Qube (config) | LinQ emulation: write f32 158 from `outside_tx_entity` |
+| Outside temperature fault / Outside temperature write status (diagnostic) | see above |
 | Warm water program, window start / end (config) | see Hot water |
 | Extra warm water (button), Hot water request (event) | see Hot water |
 | CO2 calibration (diagnostic) | result of the last calibration (with the STCC4) |

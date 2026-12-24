@@ -33,6 +33,13 @@
 #                    (${outside_min}..${outside_max} °C); otherwise the Qube keeps the
 #                    last value. Use a real outdoor sensor here, NOT the Qube's own
 #                    outside temperature entity (that would write the value back).
+#                    "Outside temperature fault" (problem) while it is on: nothing
+#                    written for ${outside_tx_fault_min} min (HA offline, source unavailable
+#                    or implausible), the Qube's read-back differs from what was
+#                    written by more than 1.5 K for ${outside_tx_fault_min} min (the Qube
+#                    does not take it), or the source has not changed for
+#                    ${outside_tx_stale_h} h (frozen). The display then shows
+#                    "Buitentemp. fout": the Qube's weather curve sits at an old value.
 #   Direct demand  - writes coil 67 (HA integration's modbus_demand). DOES NOT WORK
 #                    over RS485 (the port has its own map: acknowledged, but the
 #                    Qube does not heat). Kept for experiments.
@@ -76,6 +83,8 @@ substitutions:
   outside_min: "-35"
   outside_max: "45"
   outside_tx_entity: sensor.outdoor_temperature   # source for the optional outside write (f32 158)
+  outside_tx_fault_min: "5"    # outside write: fault after this many minutes without a good write / Qube mismatch
+  outside_tx_stale_h: "6"      # outside write: fault when the source value has not changed for this long
 
 esphome:
   on_boot:
@@ -125,6 +134,24 @@ globals:
   - id: dhw_prog_sent    # -1 unknown, 0/1 last coil-62 value written
     type: int
     initial_value: "-1"
+  - id: otx_at           # outside write: millis() of the last f32 158 write (0 = none yet)
+    type: uint32_t
+    initial_value: "0"
+  - id: otx_val          # outside write: last value written
+    type: float
+    initial_value: "NAN"
+  - id: otx_on_since     # outside write: millis() when the write became active (switch on, Master, LinQ)
+    type: uint32_t
+    initial_value: "0"
+  - id: otx_mismatch_since   # Qube read-back differs from what was written since (0 = no mismatch)
+    type: uint32_t
+    initial_value: "0"
+  - id: otx_src_val      # source value seen last, and when it last changed (frozen check)
+    type: float
+    initial_value: "NAN"
+  - id: otx_src_changed_at
+    type: uint32_t
+    initial_value: "0"
 
 select:
   - platform: template
@@ -429,6 +456,12 @@ text_sensor:
     icon: mdi:heat-pump-outline
     update_interval: never
   - platform: template
+    id: otx_status
+    name: "Outside temperature write status"
+    entity_category: diagnostic
+    icon: mdi:thermometer-alert
+    update_interval: never
+  - platform: template
     id: outside_src
     name: "Outside temperature source used"
     entity_category: diagnostic
@@ -443,6 +476,10 @@ binary_sensor:
     lambda: |-
       // Only meaningful while writing: a reply to our own request in the last 30 s.
       return id(bus_last_reply) != 0 && millis() - id(bus_last_reply) < 30000;
+  - platform: template
+    name: "Outside temperature fault"
+    device_class: problem
+    lambda: "return id(out_fault);"
   - platform: template
     name: "Room sensor fault"
     device_class: problem
@@ -468,6 +505,57 @@ interval:
             id(qm_read_seen) = id(bus_read_at);
             if (id(bus_read_addr) == 18) { id(qube_out) = id(bus_read_value); id(qube_out_at) = id(bus_read_at); }
             else if (id(bus_read_addr) == 16) { id(qube_dhw) = id(bus_read_value); id(qube_dhw_at) = id(bus_read_at); }
+          }
+
+          // --- Outside temperature write (LinQ emulation, optional): fault detection ---
+          {
+            const bool active = id(outside_tx).state && master && !direct;
+            const uint32_t lim = (uint32_t) ${outside_tx_fault_min} * 60000UL;
+            const char *why = "off";
+            bool f = false;
+            if (!active) {
+              id(otx_on_since) = 0; id(otx_mismatch_since) = 0;
+            } else {
+              if (id(otx_on_since) == 0) id(otx_on_since) = now;
+              // source frozen? (value unchanged for outside_tx_stale_h)
+              const float sv = id(ha_outside_tx).state;
+              if (id(ha_outside_tx).has_state() && !std::isnan(sv)
+                  && (std::isnan(id(otx_src_val)) || fabsf(sv - id(otx_src_val)) > 0.05f)) {
+                id(otx_src_val) = sv; id(otx_src_changed_at) = now;
+              }
+              const bool frozen = id(otx_src_changed_at) != 0
+                  && now - id(otx_src_changed_at) > (uint32_t) (${outside_tx_stale_h} * 3600000.0f);
+              // Qube takes it? read-back (fresh) vs last written
+              const bool rb_fresh = id(qube_out_at) != 0 && now - id(qube_out_at) < 120000
+                  && id(otx_at) != 0 && !std::isnan(id(otx_val));
+              if (rb_fresh && fabsf(id(qube_out) - id(otx_val)) > 1.5f) {
+                if (id(otx_mismatch_since) == 0) id(otx_mismatch_since) = now;
+              } else if (rb_fresh) {
+                id(otx_mismatch_since) = 0;
+              }
+              const uint32_t ref = id(otx_at) != 0 && id(otx_at) > id(otx_on_since) ? id(otx_at) : id(otx_on_since);
+              if (now - ref > lim) {
+                f = true;
+                why = !id(bp_tx_enable).state ? "fault: RS485 transmit blocked"
+                    : !online ? "fault: Home Assistant offline" : "fault: no valid source value";
+              }
+              else if (id(otx_mismatch_since) != 0 && now - id(otx_mismatch_since) > lim) { f = true; why = "fault: Qube does not take the value"; }
+              else if (frozen) { f = true; why = "fault: source value frozen"; }
+              else why = id(otx_at) != 0 ? "ok" : "starting";
+            }
+            if (f != id(out_fault)) {
+              id(out_fault) = f;
+              if (f) ESP_LOGE("qube_master", "outside temperature write: %s", why);
+              else ESP_LOGW("qube_master", "outside temperature write ok again");
+            }
+            std::string ws(why);
+            if (active && !std::isnan(id(otx_val)) && id(otx_at) != 0) {
+              char b[48]; snprintf(b, sizeof(b), " (last %.1f °C, %us ago)", id(otx_val), (unsigned) ((now - id(otx_at)) / 1000));
+              ws += b;
+            }
+            // publish on reason change only (the age in brackets is refreshed once a minute)
+            static std::string last_why; static uint32_t last_pub = 0;
+            if (last_why != why || now - last_pub > 60000) { id(otx_status).publish_state(ws); last_why = why; last_pub = now; }
           }
 
           // --- Room sensor fault: no plausible reading for 2 min; cleared after 3 good ones ---
@@ -561,7 +649,8 @@ interval:
             if (id(outside_tx).state && online && due(8, 10000)) {
               const float ot = id(ha_outside_tx).state;
               if (id(ha_outside_tx).has_state() && !std::isnan(ot) && ot >= ${outside_min} && ot <= ${outside_max}) {
-                id(qm_write_f32).execute(158, ot); sent[8] = now; return;
+                id(qm_write_f32).execute(158, ot); sent[8] = now;
+                id(otx_at) = now; id(otx_val) = ot; return;
               }
             }
             // Optional DHW program (UNTESTED, needs "LinQ DHW" enabled on the Qube): coil 62 = 1
