@@ -46,3 +46,10 @@ i2c:
   sda_pullup_enabled: true
   scl_pullup_enabled: true
   scan: true
+
+# Same sensor as on the display. Below about -75 dBm the link with the display and HA
+# gets unreliable: move the bridge or its antenna, or raise wifi_output_power.
+sensor:
+  - platform: wifi_signal
+    name: "WiFi signal"
+    update_interval: 60s
