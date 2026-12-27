@@ -90,7 +90,7 @@ packages:
 #   wifi_ssid, wifi_password   your Wi-Fi
 #   wifi_ap_password           at least 8 characters, for the device's own fallback Wi-Fi
 #   api_encryption_key         create one with: openssl rand -base64 32
-#   ota_password               any password, for updates over Wi-Fi
+#                              (also protects the updates over Wi-Fi: keep a copy)
 #   openqontrol_link_key       create one with: openssl rand -hex 32
 #                              (the same on the bridge and the display)
 wifi:
@@ -112,9 +112,11 @@ api:
   encryption:
     key: !secret api_encryption_key
 
+# Updates over Wi-Fi are encrypted with the API key above, so there is no separate password.
+# Updating a device that still has "password:" here? See "Encrypted updates" in the README.
 ota:
   - platform: esphome
-    password: !secret ota_password
+    encryption:
 
 # ----------------------------------------------------------------------------
 # 4. YOUR OWN ADDITIONS (optional)
