@@ -11,7 +11,7 @@ what this is compatible with.
 
 ## Status
 
-**Test round (v0.3, December 2026).** One OpenQontrol has been on the wall since 2026-12-02, in place of the
+**Test round (v0.4, December 2026; boards v0.3).** One OpenQontrol has been on the wall since 2026-12-02, in place of the
 LinQ, and controls the Qube by itself (LinQ emulation). It is now going to a small group of test users. Expect
 rough edges, and please report what you find (see [Feedback](#feedback)).
 
