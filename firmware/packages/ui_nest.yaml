@@ -368,32 +368,38 @@ touchscreen:
 # Material Design Icons (same set as HA), built into the firmware as 1-bit images
 # and drawn in any colour.
 image:
-  - file: mdi:fire
+  - platform: file
+    file: mdi:fire
     id: icon_fire
     resize: 40x40
     type: BINARY
     transparency: chroma_key
-  - file: mdi:check-circle
+  - platform: file
+    file: mdi:check-circle
     id: icon_check
     resize: 30x30
     type: BINARY
     transparency: chroma_key
-  - file: mdi:wifi-off
+  - platform: file
+    file: mdi:wifi-off
     id: icon_wifi_off
     resize: 30x30
     type: BINARY
     transparency: chroma_key
-  - file: mdi:home-outline
+  - platform: file
+    file: mdi:home-outline
     id: icon_home
     resize: 34x34
     type: BINARY
     transparency: chroma_key
-  - file: mdi:cog-outline
+  - platform: file
+    file: mdi:cog-outline
     id: icon_cog
     resize: 34x34
     type: BINARY
     transparency: chroma_key
-  - file: mdi:molecule-co2
+  - platform: file
+    file: mdi:molecule-co2
     id: icon_co2
     resize: 30x30
     type: BINARY
