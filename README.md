@@ -161,7 +161,29 @@ packages:
 **Coming from v0.3 or older.** The packages no longer contain the Wi-Fi, API and OTA settings, because ESPHome doesn't
 allow `!secret` in packages from GitHub. Copy section 3 (*Network*) of the starter file into your own file, and for the
 bridge/display also add `link_key: !secret openqontrol_link_key` to the substitutions. Keep your own `name`, and your
-existing `api_encryption_key` and `ota_password`: otherwise HA sees a new device or the update over Wi-Fi is refused.
+existing `api_encryption_key`: otherwise HA sees a new device and the update over Wi-Fi is refused. For the `ota:` part,
+see *Encrypted updates* below.
+
+**Encrypted updates (coming from v0.4 or older).** Updates over Wi-Fi are now encrypted with the API key, instead of
+protected by a separate `ota_password`. New devices need nothing extra. For a device that is already installed:
+
+1. Open the device log and look for the `Encryption:` line under *Over-The-Air updates*.
+   - `offered, plaintext accepted`: go to step 2. This is what v0.4 shows when your `api:` block has an encryption key.
+   - No such line: keep `password: !secret ota_password` under `ota:`, install once with ESPHome 2026.10 or newer, and
+     check again.
+2. Replace the password line, so that the block looks like this, and install over Wi-Fi:
+
+   ```yaml
+   ota:
+     - platform: esphome
+       encryption:
+   ```
+
+3. The log now shows `Encryption: required`. Install once more to check that encrypted updates work. After that you can
+   delete `ota_password` from your `secrets.yaml`, if no other device uses it.
+
+Don't change `api_encryption_key` along the way, and keep a copy of it: from step 2 on the device only accepts updates
+made with that key. Without it you need a USB cable to install new firmware.
 
 The packages:
 
