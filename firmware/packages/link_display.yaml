@@ -10,7 +10,8 @@
 # and the outside / hot-water values fall back to HA.
 #
 # Needs: sensor_sht45 (room_temp, room_humidity), ha_info, ui_nest.
-# Secret: openqontrol_link_key (the same random string on both devices).
+# Needs the substitution link_key (the same random string on both devices); the starter
+# file sets it from the secret openqontrol_link_key. No default on purpose.
 
 substitutions:
   link_bridge_name: openqontrol-bridge     # the bridge's ESPHome name
@@ -25,10 +26,10 @@ packet_transport:
     id: oq_link
     update_interval: 5s
     rolling_code_enable: true
-    encryption: !secret openqontrol_link_key
+    encryption: ${link_key}
     providers:
       - name: ${link_bridge_name}
-        encryption: !secret openqontrol_link_key
+        encryption: ${link_key}
     sensors:
       - room_temp
       - room_humidity

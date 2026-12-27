@@ -16,7 +16,8 @@
 #
 # Needs: headless, ha_info, control_qube_master. Replaces sensor_sht45 (it provides
 # room_temp, room_humidity, room_valid_at and room_streak).
-# Secret: openqontrol_link_key (the same random string on both devices).
+# Needs the substitution link_key (the same random string on both devices); the starter
+# file sets it from the secret openqontrol_link_key. No default on purpose.
 
 substitutions:
   link_display_name: openqontrol-display   # the display's ESPHome name
@@ -33,10 +34,10 @@ packet_transport:
     id: oq_link
     update_interval: 5s
     rolling_code_enable: true
-    encryption: !secret openqontrol_link_key
+    encryption: ${link_key}
     providers:
       - name: ${link_display_name}
-        encryption: !secret openqontrol_link_key
+        encryption: ${link_key}
     sensors:
       - link_target
       - link_outside

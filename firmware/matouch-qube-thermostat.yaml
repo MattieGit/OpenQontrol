@@ -1,51 +1,134 @@
-# MaTouch Qube thermostat: example device config.
-# Copy this file into your ESPHome config folder, together with packages/
-# (or use the remote form below), and adjust the substitutions.
+# ============================================================================
+# OpenQontrol wall thermostat (replaces the LinQ)
+# ============================================================================
+# MaTouch display + backpack PCB + sensor board, on the LinQ cable. The knob is the
+# thermostat and drives the Qube over RS485.
 #
-# secrets.yaml needs: wifi_ssid, wifi_password, wifi_ap_password,
-# api_encryption_key, ota_password.
+# Another setup? Use one of these files instead:
+#   openqontrol-remote.yaml                 display only, operates a thermostat in HA
+#   openqontrol-bridge.yaml + -display.yaml bridge at the Qube, display elsewhere
+#
+# HOW TO USE
+#   1. In the ESPHome Device Builder, create a new device and replace its YAML
+#      with this file. You need no other file: ESPHome downloads the rest
+#      (the packages in section 2) from GitHub when it compiles.
+#   2. Add the secrets listed in section 3 to your secrets.yaml.
+#   3. Go through sections 1-3. Everything you normally change is in this file.
+#   4. Install over USB the first time, later over Wi-Fi.
+# Needs ESPHome 2026.10 or newer.
+# It starts with "Qube control" = Off (listen only). Set it to Thermostat on the
+# device page in HA when you are ready (docs/master-mode.md).
 
+# ----------------------------------------------------------------------------
+# 1. SETTINGS
+# ----------------------------------------------------------------------------
 substitutions:
-  name: thermostat-knob
+  # Device name on your network (lowercase letters, digits and hyphens), and in HA
+  name: openqontrol-thermostat
   friendly_name: OpenQontrol Thermostat
-  # Home Assistant entities the display shows and the knob controls
-  climate_entity: climate.qube_thermostat
+
+  # Heat pump values shown on the info page. The defaults are the entity IDs of the
+  # Qube integration; check yours in HA (Developer tools > States).
   outside_temp_entity: sensor.qube_temp_outside
   supply_temp_entity: sensor.qube_temp_supply
   hp_status_entity: sensor.qube_status_heatpump
   dhw_temp_entity: sensor.qube_temp_dhw
-  # control_qube_master: HA climate whose current temperature backs up the room
-  # sensor in the failsafe (any climate entity in the same room)
-  failsafe_climate_entity: climate.qube_thermostat
-  # control_qube_master, optional "Send outside temperature to the Qube": HA sensor
-  # (°C) with a real outdoor temperature (weather station, outdoor sensor, weather
-  # integration). Only needed when the Qube has no outdoor sensor of its own on
-  # XP1-7/10 and took it from the LinQ. Never the Qube's own outside entity above:
-  # that would write its frozen value back. Leave the default and create a template
-  # sensor sensor.outdoor_temperature in HA to change the source without reflashing.
-  outside_tx_entity: sensor.outdoor_temperature
-  # Calibration and radio
-  temp_offset: "0.0"
-  wifi_output_power: 8.5dB
-  # Prototype MAX13487E module wired straight instead of crossed: "true"
-  rs485_rx_inverted: "false"
 
+  # --- Backup room temperature (control_qube_master) ---
+  # A climate entity in the same room. Its temperature is used when the room sensor fails.
+  failsafe_climate_entity: climate.qube_thermostat
+  # Your existing HA thermostat for the Qube, if any (only used to warn when two
+  # thermostats are active at the same time).
+  climate_entity: climate.qube_thermostat
+
+  # --- Outside temperature sent to the Qube (control_qube_master, optional) ---
+  # Only needed when the Qube has no outdoor sensor of its own on XP1-7/10 and took it
+  # from the LinQ. Then set a real outdoor sensor (°C) here and turn on "Send outside
+  # temperature to the Qube" on the device page. NEVER use the Qube's own outside entity
+  # from above: that writes its frozen value back.
+  outside_tx_entity: sensor.outdoor_temperature
+
+  # --- Calibration and screen ---
+  # Added to the measured room temperature (°C). Compare with a good thermometer next to
+  # it for a day; the first install needed "-1.6".
+  temp_offset: "0.0"
+  # Turns the picture: "0", "90", "180" or "270" (clockwise)
+  display_rotation: "0"
+
+  # --- Optional: remove the # to change a default ---
+  # default_target: "20.0"        # target on the very first start (°C)
+  # heat_deadband: "0.3"          # heating starts this far below the target (K)
+  # heat_overrun: "0.3"           # and stops this far above it (K)
+  # timezone: Europe/Amsterdam    # for the optional daily warm water window
+  # wifi_output_power: 8.5dB      # try 15dB only if the Wi-Fi signal is weak
+  # rs485_rx_inverted: "true"     # only for the MAX13487E prototype wired straight
+
+# ----------------------------------------------------------------------------
+# 2. PACKAGES: what this device is made of
+# ----------------------------------------------------------------------------
+# Downloaded from https://github.com/MattieGit/OpenQontrol. Use a line by removing
+# its #, skip it by adding one.
 packages:
-  board: !include packages/board_matouch_rotary_21.yaml
-  sensor: !include packages/sensor_sht45.yaml
-  info: !include packages/ha_info.yaml
-  # Control: exactly ONE of these two.
-  #   control_qube_master - the knob is the thermostat and drives the Qube over RS485
-  #                         (LinQ emulation; needs the backpack). The default: verified
-  #                         on a Qube. Starts as "Qube control" = Off (listen only); set
-  #                         it to Thermostat on the device page (docs/master-mode.md).
-  #   control_ha          - HA's climate entity is the thermostat, the knob is its remote
-  control: !include packages/control_qube_master.yaml
-  # control: !include packages/control_ha.yaml
-  ui: !include packages/ui_nest.yaml
-  bus: !include packages/rs485_monitor.yaml
-  # The backpack PCB (TCA9554 expander + THVD1406). Comment out only for the
-  # hand-wired prototype (then only control_ha works).
-  backpack: !include packages/backpack_v1.yaml
-  # Only with the STCC4 fitted on the sensor board ("with-co2" variant):
-  # co2: !include packages/sensor_stcc4.yaml
+  openqontrol:
+    url: https://github.com/MattieGit/OpenQontrol
+    # The version. To update, read the release notes and change this to the newer tag.
+    # Do not use "main": this device controls your heating.
+    ref: v0.4
+    files:
+      # ALWAYS: display board, room sensor, heat pump values, screens
+      - firmware/packages/board_matouch_rotary_21.yaml
+      - firmware/packages/sensor_sht45.yaml
+      - firmware/packages/ha_info.yaml
+      - firmware/packages/ui_nest.yaml
+
+      # CONTROL: the knob is the thermostat and drives the Qube over RS485. Exactly one
+      # control package may be active ("ID ... redefined" when compiling = there are two,
+      # "Couldn't find ID" = there is none).
+      - firmware/packages/control_qube_master.yaml
+      # - firmware/packages/control_ha.yaml
+
+      # ALWAYS with control_qube_master: the RS485 bus and the backpack PCB
+      - firmware/packages/rs485_monitor.yaml
+      - firmware/packages/backpack_v1.yaml
+
+      # ONLY with the CO2 sensor (STCC4) fitted on your sensor board, "with-co2":
+      # - firmware/packages/sensor_stcc4.yaml
+
+# ----------------------------------------------------------------------------
+# 3. NETWORK
+# ----------------------------------------------------------------------------
+# These !secret names must be in your secrets.yaml:
+#   wifi_ssid, wifi_password   your Wi-Fi
+#   wifi_ap_password           at least 8 characters, for the device's own fallback Wi-Fi
+#   api_encryption_key         create one with: openssl rand -base64 32
+#   ota_password               any password, for updates over Wi-Fi
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  # Fixed IP address (optional; replace these examples with addresses of your network):
+  # manual_ip:
+  #   static_ip: 192.0.2.50
+  #   gateway: 192.0.2.1
+  #   subnet: 255.255.255.0
+  # Fallback Wi-Fi of the device itself, when it cannot reach yours:
+  ap:
+    ssid: "${friendly_name} AP"
+    password: !secret wifi_ap_password
+
+captive_portal:
+
+api:
+  encryption:
+    key: !secret api_encryption_key
+
+ota:
+  - platform: esphome
+    password: !secret ota_password
+
+# ----------------------------------------------------------------------------
+# 4. YOUR OWN ADDITIONS (optional)
+# ----------------------------------------------------------------------------
+# Add normal ESPHome configuration below. It is merged with the packages, so you can
+# also change part of a package without copying it, with !extend or !remove:
+# https://esphome.io/components/packages/
+# More settings and what they do: the "substitutions" at the top of each package.

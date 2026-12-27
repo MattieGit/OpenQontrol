@@ -1,27 +1,113 @@
-# OpenQontrol remote setup, living-room side: the DISPLAY (MaTouch + sensor board on
-# its I2C port, no backpack, e.g. in the desk stand). It operates the bridge next to
-# the Qube over the direct Wi-Fi link (link_display); HA is optional.
-# Pair with openqontrol-bridge.yaml.
+# ============================================================================
+# OpenQontrol display (remote setup, room side) - DRAFT, untested on hardware
+# ============================================================================
+# MaTouch display + sensor board, without the backpack, e.g. in the desk stand. It
+# operates the bridge next to the Qube over a direct Wi-Fi link; HA is optional.
+# See docs/remote-setup.md.
 #
-# secrets.yaml needs: wifi_ssid, wifi_password, wifi_ap_password,
-# api_encryption_key, ota_password, openqontrol_link_key (random, the same on both).
+# HOW TO USE
+#   1. In the ESPHome Device Builder, create a new device and replace its YAML
+#      with this file. You need no other file: ESPHome downloads the rest
+#      (the packages in section 2) from GitHub when it compiles.
+#   2. Add the secrets listed in section 3 to your secrets.yaml.
+#   3. Go through sections 1-3. Everything you normally change is in this file.
+#   4. Install over USB the first time, later over Wi-Fi.
+# Needs ESPHome 2026.10 or newer.
+# Also set up the other half: openqontrol-bridge.yaml.
 
+# ----------------------------------------------------------------------------
+# 1. SETTINGS
+# ----------------------------------------------------------------------------
 substitutions:
+  # Device name on your network (lowercase letters, digits and hyphens), and in HA
   name: openqontrol-display
   friendly_name: OpenQontrol Display
+
+  # --- Link with the bridge ---
+  # The "name" of the bridge (section 1 of its file)
   link_bridge_name: openqontrol-bridge
+  link_key: !secret openqontrol_link_key
+  # Only if your network filters broadcasts: the fixed IP address of the bridge
+  # link_addresses: 192.0.2.51
+
+  # Heat pump values shown on the info page. The defaults are the entity IDs of the
+  # Qube integration; check yours in HA (Developer tools > States).
   outside_temp_entity: sensor.qube_temp_outside
   supply_temp_entity: sensor.qube_temp_supply
   hp_status_entity: sensor.qube_status_heatpump
   dhw_temp_entity: sensor.qube_temp_dhw
-  temp_offset: "0.0"
-  wifi_output_power: 8.5dB
 
+  # --- Calibration and screen ---
+  # Added to the measured room temperature (°C). Compare with a good thermometer next to
+  # it for a day; the first install needed "-1.6".
+  temp_offset: "0.0"
+  # Turns the picture: "0", "90", "180" or "270" (clockwise)
+  display_rotation: "0"
+
+  # --- Optional: remove the # to change a default ---
+  # wifi_output_power: 8.5dB      # try 15dB only if the Wi-Fi signal is weak
+
+# ----------------------------------------------------------------------------
+# 2. PACKAGES: what this device is made of
+# ----------------------------------------------------------------------------
+# Downloaded from https://github.com/MattieGit/OpenQontrol. Use a line by removing
+# its #, skip it by adding one.
 packages:
-  board: !include packages/board_matouch_rotary_21.yaml
-  sensor: !include packages/sensor_sht45.yaml
-  info: !include packages/ha_info.yaml
-  control: !include packages/link_display.yaml
-  ui: !include packages/ui_nest.yaml
-  # Only with the STCC4 fitted on the sensor board ("with-co2" variant):
-  # co2: !include packages/sensor_stcc4.yaml
+  openqontrol:
+    url: https://github.com/MattieGit/OpenQontrol
+    # The version. To update, read the release notes and change this to the newer tag.
+    # Do not use "main": this device controls your heating.
+    ref: v0.4
+    files:
+      # ALWAYS: display board, room sensor, heat pump values, screens
+      - firmware/packages/board_matouch_rotary_21.yaml
+      - firmware/packages/sensor_sht45.yaml
+      - firmware/packages/ha_info.yaml
+      - firmware/packages/ui_nest.yaml
+
+      # CONTROL: the link to the bridge. Exactly one control package.
+      - firmware/packages/link_display.yaml
+
+      # ONLY with the CO2 sensor (STCC4) fitted on your sensor board, "with-co2":
+      # - firmware/packages/sensor_stcc4.yaml
+
+# ----------------------------------------------------------------------------
+# 3. NETWORK
+# ----------------------------------------------------------------------------
+# These !secret names must be in your secrets.yaml:
+#   wifi_ssid, wifi_password   your Wi-Fi
+#   wifi_ap_password           at least 8 characters, for the device's own fallback Wi-Fi
+#   api_encryption_key         create one with: openssl rand -base64 32
+#   ota_password               any password, for updates over Wi-Fi
+#   openqontrol_link_key       create one with: openssl rand -hex 32
+#                              (the same on the bridge and the display)
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  # Fixed IP address (optional; replace these examples with addresses of your network):
+  # manual_ip:
+  #   static_ip: 192.0.2.50
+  #   gateway: 192.0.2.1
+  #   subnet: 255.255.255.0
+  # Fallback Wi-Fi of the device itself, when it cannot reach yours:
+  ap:
+    ssid: "${friendly_name} AP"
+    password: !secret wifi_ap_password
+
+captive_portal:
+
+api:
+  encryption:
+    key: !secret api_encryption_key
+
+ota:
+  - platform: esphome
+    password: !secret ota_password
+
+# ----------------------------------------------------------------------------
+# 4. YOUR OWN ADDITIONS (optional)
+# ----------------------------------------------------------------------------
+# Add normal ESPHome configuration below. It is merged with the packages, so you can
+# also change part of a package without copying it, with !extend or !remove:
+# https://esphome.io/components/packages/
+# More settings and what they do: the "substitutions" at the top of each package.

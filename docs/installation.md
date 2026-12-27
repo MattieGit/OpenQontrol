@@ -23,8 +23,8 @@ Two of the three cable types needed fixing in the first build:
 
 Do the whole electrical test on the desk, before anything goes into the wall:
 
-1. Flash the firmware (`firmware/`, with the `backpack_v1` package, and `sensor_stcc4` if the sensor board
-   has the CO2 sensor).
+1. Flash the firmware (`firmware/matouch-qube-thermostat.yaml`; enable `sensor_stcc4` in its package list if the
+   sensor board has the CO2 sensor).
 2. Feed 5 V into J1 only (pins 3 GND, 4 +5V). Check **TP1 = 5 V**, **TP2 = 3.3 V**, and the polarity on J2:
    red / pin 1 = +5 V. Nothing protects the line after J2, so measure before you plug in the MaTouch.
 3. Connect the cables and power up. The I2C scan should show **0x15** (touch), **0x20** (TCA9554 on the

@@ -13,7 +13,7 @@ For homes where the wall box with the LinQ cable is not where the thermostat sho
 
 The two talk directly over UDP on the normal Wi-Fi network (ESPHome `udp` +
 `packet_transport`), encrypted with a shared key (`openqontrol_link_key` in secrets.yaml,
-the same on both) and with a rolling code against replays. It runs alongside each device's
+which the starter files pass on as `link_key`; the same on both) and with a rolling code against replays. It runs alongside each device's
 normal Wi-Fi/API connection to Home Assistant; HA is not needed for control.
 
 ### Creating the link key

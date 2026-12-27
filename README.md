@@ -74,15 +74,15 @@ Plan an afternoon for the build and the desk test, and keep the LinQ: you can go
 2. **Print the adapter ring** (`hardware/enclosure/adapter_ring.stl`, PETG) and hold it against your wall box.
    It has slots for screw bosses at 12, 3, 6 and 9 o'clock; for a different box, adjust the `lug_*`
    parameters in `adapter_ring.scad`. Box set deeper than the wall? Use `adapter_ring_deep.stl` (installation.md).
-3. **Prepare the firmware.** Copy `firmware/matouch-qube-thermostat.yaml` and the `firmware/packages/` folder
-   into your ESPHome config folder. Add `wifi_ssid`, `wifi_password`, `wifi_ap_password`,
-   `api_encryption_key` and `ota_password` to `secrets.yaml`. In the yaml:
-   - set `name` / `friendly_name`;
-   - enable `co2: !include packages/sensor_stcc4.yaml` if your sensor board is the *with-co2* variant;
-   - check the HA entity IDs in the substitutions (the defaults are the Qube integration's);
-   - `outside_tx_entity`: the HA sensor with your outdoor temperature (see step 9.4). Either set your own
-     entity here, or keep the default `sensor.outdoor_temperature` and create an HA template sensor with
-     that ID pointing at your sensor (you can then change the source in HA without reflashing).
+3. **Prepare the firmware.** In the ESPHome Device Builder, create a new device and replace its YAML with
+   [`firmware/matouch-qube-thermostat.yaml`](firmware/matouch-qube-thermostat.yaml). That one file is all you
+   need: ESPHome downloads the packages from this repository when it compiles. Then go through its sections:
+   - *Settings*: name, your HA entity IDs (the defaults are the Qube integration's) and calibration.
+     `outside_tx_entity` is the HA sensor with your outdoor temperature (see step 9.4): set your own entity, or
+     keep `sensor.outdoor_temperature` and create an HA template sensor with that ID (you can then change the
+     source in HA without reflashing);
+   - *Packages*: enable `sensor_stcc4` if your sensor board is the *with-co2* variant;
+   - *Network*: add the secrets listed there to your `secrets.yaml`.
 4. **First flash over USB.** Connect the MaTouch's own USB-C port straight to your computer (not through the
    backpack's pigtail: that one has no data lines) and install from the ESPHome dashboard. Later updates go
    over Wi-Fi.
@@ -134,11 +134,40 @@ room temperature compares with your old LinQ.
 
 ## Firmware
 
-`firmware/matouch-qube-thermostat.yaml` combines the packages:
+Each setup has one starter file. Everything you normally change is in that file: settings, which packages to use,
+and your network.
+
+| Starter file | For |
+|---|---|
+| [`matouch-qube-thermostat.yaml`](firmware/matouch-qube-thermostat.yaml) | the wall thermostat that replaces the LinQ (display + backpack) |
+| [`openqontrol-remote.yaml`](firmware/openqontrol-remote.yaml) | a display without the backpack that operates a thermostat in Home Assistant |
+| [`openqontrol-bridge.yaml`](firmware/openqontrol-bridge.yaml) + [`openqontrol-display.yaml`](firmware/openqontrol-display.yaml) | draft: bridge at the Qube, display in the living room ([`remote-setup.md`](docs/remote-setup.md)) |
+
+**Updating.** The starter file pins a version (`ref: v0.4`). Read the release notes, change `ref` to the newer tag and
+install. Don't use `main` on a device that controls your heating.
+
+**Changing more.** Every package lists its extra settings under `substitutions` at the top; set them in your own file.
+You can also change or remove parts of a package from your own file with
+[`!extend` and `!remove`](https://esphome.io/components/packages/). To edit the packages themselves (or to build
+without internet access to GitHub), copy `firmware/packages/` next to your file and replace the `packages:` section:
+
+```yaml
+packages:
+  board: !include packages/board_matouch_rotary_21.yaml
+  sensor: !include packages/sensor_sht45.yaml
+  # ... one line per package that your starter file uses
+```
+
+**Coming from v0.3 or older.** The packages no longer contain the Wi-Fi, API and OTA settings, because ESPHome doesn't
+allow `!secret` in packages from GitHub. Copy section 3 (*Network*) of the starter file into your own file, and for the
+bridge/display also add `link_key: !secret openqontrol_link_key` to the substitutions. Keep your own `name`, and your
+existing `api_encryption_key` and `ota_password`: otherwise HA sees a new device or the update over Wi-Fi is refused.
+
+The packages:
 
 | Package | What |
 |---|---|
-| `board_matouch_rotary_21` | display (ST7701S over mipi_rgb), backlight, knob + push button, CST826 touch, I2C, Wi-Fi/API/OTA |
+| `board_matouch_rotary_21` | display (ST7701S over mipi_rgb), backlight, knob + push button, CST826 touch, I2C |
 | `sensor_sht45` | SHT45 temperature/humidity with `temp_offset` (humidity corrected to the true temperature); readings outside 5-35 °C become unknown |
 | `ha_info` | outside, supply and hot-water temperature and heat pump status from HA for the info page; "Extra warm water" (fires an event for an HA automation) |
 | `control_qube_master` | **default:** the knob is the thermostat (ESPHome thermostat, own climate entity in HA) and, with "Qube control" = Thermostat, drives the Qube over RS485 (LinQ emulation). Reads outside and hot-water temperature from the Qube, room-sensor failsafe, optional daily hot-water window. See [`docs/master-mode.md`](docs/master-mode.md) |
@@ -180,7 +209,7 @@ Home Assistant blueprints (hand-over with an HA Qube thermostat, extra warm wate
 
 | Folder | Contents | Status |
 |---|---|---|
-| `firmware/` | ESPHome packages + example device config | running on the first install (control_qube_master, backpack, STCC4) |
+| `firmware/` | ESPHome starter files (one per setup) + the packages they load | running on the first install (control_qube_master, backpack, STCC4) |
 | `home-assistant/blueprints/` | HA automations for the hand-over, extra warm water, CO2 calibration | written from working automations |
 | `hardware/kicad/` | `gen_netlist.py` (parts + nets), `build_pcb.py` (placement), `route.py` (Freerouting + GND planes), satellite board, BOMs | v0.3: built and installed |
 | `hardware/fab/<board>/` | PCBWay order files: `-gerbers.zip`, `-bom.csv`, `-centroid.csv` (made by `kicad/fab.py`); the satellite has `with-co2/` and `without-co2/` | v0.3 |

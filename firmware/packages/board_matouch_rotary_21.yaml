@@ -1,5 +1,5 @@
 # Makerfabs MaTouch ESP32-S3 Rotary IPS Display 2.1" (ST7701S, 480x480 round).
-# Hardware only: display, backlight, knob, button, touch, I2C, Wi-Fi/API/OTA.
+# Hardware only: display, backlight, knob, button, touch, I2C.
 # Pin map from the Makerfabs schematic v1.1 + their Arduino examples:
 #   display RGB: see data_pins, DE 2, VSYNC 42, HSYNC 3, PCLK 45
 #   display init SPI (3-wire): CS 1, SCK 46, SDA 0
@@ -42,23 +42,10 @@ psram:
 logger:
   hardware_uart: USB_SERIAL_JTAG
 
-api:
-  encryption:
-    key: !secret api_encryption_key
-
-ota:
-  - platform: esphome
-    password: !secret ota_password
-
+# The network settings (wifi, api, ota) are in the starter file, so users can change
+# them there; remote packages cannot use !secret anyway. Only the radio power is here.
 wifi:
-  ssid: !secret wifi_ssid
-  password: !secret wifi_password
   output_power: ${wifi_output_power}
-  ap:
-    ssid: "${friendly_name} AP"
-    password: !secret wifi_ap_password
-
-captive_portal:
 
 i2c:
   id: i2c_bus

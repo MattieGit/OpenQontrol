@@ -1,0 +1,108 @@
+# ============================================================================
+# OpenQontrol remote (display only, operates a thermostat in Home Assistant)
+# ============================================================================
+# MaTouch display + sensor board, without the backpack, e.g. in the desk stand. An HA
+# climate entity is the thermostat; the knob shows and changes it. Nothing is written
+# to the Qube directly, and it does not work without HA.
+#
+# HOW TO USE
+#   1. In the ESPHome Device Builder, create a new device and replace its YAML
+#      with this file. You need no other file: ESPHome downloads the rest
+#      (the packages in section 2) from GitHub when it compiles.
+#   2. Add the secrets listed in section 3 to your secrets.yaml.
+#   3. Go through sections 1-3. Everything you normally change is in this file.
+#   4. Install over USB the first time, later over Wi-Fi.
+# Needs ESPHome 2026.10 or newer.
+# In HA, open the device's ESPHome integration options and turn on "Allow the device to
+# perform Home Assistant actions", otherwise the knob cannot change anything.
+
+# ----------------------------------------------------------------------------
+# 1. SETTINGS
+# ----------------------------------------------------------------------------
+substitutions:
+  # Device name on your network (lowercase letters, digits and hyphens), and in HA
+  name: openqontrol-remote
+  friendly_name: OpenQontrol Remote
+
+  # The thermostat in HA that the knob operates
+  climate_entity: climate.qube_thermostat
+
+  # Heat pump values shown on the info page. The defaults are the entity IDs of the
+  # Qube integration; check yours in HA (Developer tools > States).
+  outside_temp_entity: sensor.qube_temp_outside
+  supply_temp_entity: sensor.qube_temp_supply
+  hp_status_entity: sensor.qube_status_heatpump
+  dhw_temp_entity: sensor.qube_temp_dhw
+
+  # --- Calibration and screen ---
+  # Added to the measured room temperature (°C). Compare with a good thermometer next to
+  # it for a day; the first install needed "-1.6".
+  temp_offset: "0.0"
+  # Turns the picture: "0", "90", "180" or "270" (clockwise)
+  display_rotation: "0"
+
+  # --- Optional: remove the # to change a default ---
+  # wifi_output_power: 8.5dB      # try 15dB only if the Wi-Fi signal is weak
+
+# ----------------------------------------------------------------------------
+# 2. PACKAGES: what this device is made of
+# ----------------------------------------------------------------------------
+# Downloaded from https://github.com/MattieGit/OpenQontrol. Use a line by removing
+# its #, skip it by adding one.
+packages:
+  openqontrol:
+    url: https://github.com/MattieGit/OpenQontrol
+    # The version. To update, read the release notes and change this to the newer tag.
+    # Do not use "main": this device controls your heating.
+    ref: v0.4
+    files:
+      # ALWAYS: display board, room sensor, heat pump values, screens
+      - firmware/packages/board_matouch_rotary_21.yaml
+      - firmware/packages/sensor_sht45.yaml
+      - firmware/packages/ha_info.yaml
+      - firmware/packages/ui_nest.yaml
+
+      # CONTROL: the thermostat is a climate entity in HA. Exactly one control package.
+      - firmware/packages/control_ha.yaml
+
+      # ONLY with the CO2 sensor (STCC4) fitted on your sensor board, "with-co2":
+      # - firmware/packages/sensor_stcc4.yaml
+
+# ----------------------------------------------------------------------------
+# 3. NETWORK
+# ----------------------------------------------------------------------------
+# These !secret names must be in your secrets.yaml:
+#   wifi_ssid, wifi_password   your Wi-Fi
+#   wifi_ap_password           at least 8 characters, for the device's own fallback Wi-Fi
+#   api_encryption_key         create one with: openssl rand -base64 32
+#   ota_password               any password, for updates over Wi-Fi
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+  # Fixed IP address (optional; replace these examples with addresses of your network):
+  # manual_ip:
+  #   static_ip: 192.0.2.50
+  #   gateway: 192.0.2.1
+  #   subnet: 255.255.255.0
+  # Fallback Wi-Fi of the device itself, when it cannot reach yours:
+  ap:
+    ssid: "${friendly_name} AP"
+    password: !secret wifi_ap_password
+
+captive_portal:
+
+api:
+  encryption:
+    key: !secret api_encryption_key
+
+ota:
+  - platform: esphome
+    password: !secret ota_password
+
+# ----------------------------------------------------------------------------
+# 4. YOUR OWN ADDITIONS (optional)
+# ----------------------------------------------------------------------------
+# Add normal ESPHome configuration below. It is merged with the packages, so you can
+# also change part of a package without copying it, with !extend or !remove:
+# https://esphome.io/components/packages/
+# More settings and what they do: the "substitutions" at the top of each package.

@@ -70,6 +70,7 @@
 # ~190 ms).
 
 substitutions:
+  timezone: Europe/Amsterdam   # for the optional daily warm water window
   qube_slave: "1"
   heat_deadband: "0.3"
   heat_overrun: "0.3"
@@ -255,7 +256,7 @@ number:
 time:
   - platform: sntp
     id: sntp_time
-    timezone: Europe/Amsterdam
+    timezone: ${timezone}
 
 script:
   # Raw Modbus RTU writes. Callers check bp_tx_enable first.
