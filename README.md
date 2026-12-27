@@ -11,7 +11,7 @@ what this is compatible with.
 
 ## Status
 
-**Test round (v0.4, December 2026; boards v0.3).** One OpenQontrol has been on the wall since 2026-12-02, in place of the
+**Test round (v0.5, December 2026; boards v0.3).** One OpenQontrol has been on the wall since 2026-12-02, in place of the
 LinQ, and controls the Qube by itself (LinQ emulation). It is now going to a small group of test users. Expect
 rough edges, and please report what you find (see [Feedback](#feedback)).
 
@@ -143,7 +143,7 @@ and your network.
 | [`openqontrol-remote.yaml`](firmware/openqontrol-remote.yaml) | a display without the backpack that operates a thermostat in Home Assistant |
 | [`openqontrol-bridge.yaml`](firmware/openqontrol-bridge.yaml) + [`openqontrol-display.yaml`](firmware/openqontrol-display.yaml) | draft: bridge at the Qube, display in the living room ([`remote-setup.md`](docs/remote-setup.md)) |
 
-**Updating.** The starter file pins a version (`ref: v0.4`). Read the release notes, change `ref` to the newer tag and
+**Updating.** The starter file pins a version (`ref: v0.5`). Read the release notes, change `ref` to the newer tag and
 install. Don't use `main` on a device that controls your heating.
 
 **Changing more.** Every package lists its extra settings under `substitutions` at the top; set them in your own file.

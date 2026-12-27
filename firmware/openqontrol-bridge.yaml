@@ -70,7 +70,7 @@ packages:
     url: https://github.com/MattieGit/OpenQontrol
     # The version. To update, read the release notes and change this to the newer tag.
     # Do not use "main": this device controls your heating.
-    ref: v0.4
+    ref: v0.5
     files:
       # ALWAYS: bridge board, stand-in for the display, link, heat pump values
       - firmware/packages/board_xiao_esp32s3.yaml
