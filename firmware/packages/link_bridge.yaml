@@ -5,8 +5,10 @@
 #
 # Display -> bridge: room temperature + humidity (the display's sensor board), and
 #   commands: a target + heat on/off with a sequence number. The bridge applies a
-#   command once, when the sequence number changes and the target is valid.
-# Bridge -> display: thermostat target, heat on/off, heating, failsafe state, and the
+#   command once, when the sequence number changes and the target is valid, and
+#   confirms that number at once (link_ack). The display repeats a command until then.
+# Use the same OpenQontrol version on both devices.
+# Bridge -> display: confirmed command, thermostat target, heat on/off, heating, failsafe state, and the
 #   outside / hot-water temperatures (the Qube's own values over RS485, HA fallback).
 #
 # The thermostat itself (knob_climate, control_qube_master) runs on the BRIDGE, so the
@@ -26,6 +28,10 @@ substitutions:
   room_min: "5"
   room_max: "35"
 
+# Power saving makes the radio sleep between beacons, which delays or loses packets.
+wifi:
+  power_save_mode: none
+
 udp:
   addresses: ["${link_addresses}"]
 
@@ -42,6 +48,7 @@ packet_transport:
       - link_target
       - link_outside
       - link_dhw
+      - link_ack
     binary_sensors:
       - link_heat_on
       - link_heating
@@ -63,6 +70,9 @@ globals:
   - id: link_cmd_seen      # last command sequence number taken over (NAN = none yet)
     type: float
     initial_value: "NAN"
+  - id: link_cmd_rx        # a command number arrived and is not handled yet
+    type: bool
+    initial_value: "false"
 
 sensor:
   # --- from the display ---
@@ -90,6 +100,8 @@ sensor:
     provider: ${link_display_name}
     remote_id: link_cmd_seq
     internal: true
+    on_value:
+      - lambda: "id(link_cmd_rx) = true;"
 
   # Room readings for the thermostat: the display's values while they are fresh.
   - platform: template
@@ -128,6 +140,10 @@ sensor:
     update_interval: 5s
     lambda: "return id(knob_climate).target_temperature;"
   - platform: template
+    id: link_ack           # number of the last applied command
+    internal: true
+    update_interval: never
+  - platform: template
     id: link_outside
     internal: true
     update_interval: 10s
@@ -143,6 +159,11 @@ binary_sensor:
     id: link_rx_cmd_heat
     provider: ${link_display_name}
     remote_id: link_cmd_heat
+    internal: true
+  - platform: packet_transport
+    id: link_rx_cmd_wait
+    provider: ${link_display_name}
+    remote_id: link_cmd_wait
     internal: true
   - platform: template
     id: link_heat_on
@@ -166,20 +187,44 @@ binary_sensor:
       return id(link_temp_at) != 0 && millis() - id(link_temp_at) < ${link_timeout_s} * 1000UL;
 
 interval:
-  # Commands from the display: apply once per new sequence number.
-  - interval: 500ms
+  # Commands from the display: apply once per new sequence number, then report the new
+  # target and the number (link_ack) back right away. A separate interval, because the
+  # number arrives before the rest of its packet has been read.
+  - interval: 50ms
     then:
-      - lambda: |-
-          const float seq = id(link_rx_cmd_seq).state;
-          if (!id(link_rx_cmd_seq).has_state() || std::isnan(seq)) return;
-          if (std::isnan(id(link_cmd_seen))) { id(link_cmd_seen) = seq; return; }   // first packet after boot
-          if (seq == id(link_cmd_seen)) return;
-          id(link_cmd_seen) = seq;
-          const float t = id(link_rx_cmd_target).state;
-          if (std::isnan(t) || t < 15.0f || t > 25.0f) return;   // display just booted: no command
-          const bool heat = id(link_rx_cmd_heat).state;
-          auto call = id(knob_climate).make_call();
-          call.set_target_temperature(t);
-          call.set_mode(heat ? climate::CLIMATE_MODE_HEAT : climate::CLIMATE_MODE_OFF);
-          call.perform();
-          ESP_LOGI("link", "display command %.0f: target %.1f, %s", seq, t, heat ? "heat" : "off");
+      - if:
+          condition:
+            lambda: |-
+              if (!id(link_cmd_rx)) return false;
+              id(link_cmd_rx) = false;
+              const float seq = id(link_rx_cmd_seq).state;
+              // No command since the display started: whatever number comes next is new.
+              if (std::isnan(seq)) { id(link_cmd_seen) = -1; return false; }
+              // The display is still waiting. A display on v0.5 or older does not send this.
+              const bool knows_wait = id(link_rx_cmd_wait).has_state();
+              const bool waiting = knows_wait && id(link_rx_cmd_wait).state;
+              if (seq == id(link_cmd_seen)) {
+                // A copy. Confirm again only if the display missed the confirmation.
+                return waiting && id(link_ack).has_state() && id(link_ack).state == seq;
+              }
+              // First number after the bridge started: an old one, unless the display waits for it.
+              const bool first = std::isnan(id(link_cmd_seen));
+              id(link_cmd_seen) = seq;
+              if (knows_wait ? !waiting : first) return false;
+              const float t = id(link_rx_cmd_target).state;
+              if (std::isnan(t) || t < 15.0f || t > 25.0f) {
+                ESP_LOGW("link", "display command %.0f: target %.1f refused", seq, t);
+                return false;
+              }
+              const bool heat = id(link_rx_cmd_heat).state;
+              auto call = id(knob_climate).make_call();
+              call.set_target_temperature(t);
+              call.set_mode(heat ? climate::CLIMATE_MODE_HEAT : climate::CLIMATE_MODE_OFF);
+              call.perform();
+              ESP_LOGI("link", "display command %.0f: target %.1f, %s", seq, t, heat ? "heat" : "off");
+              id(link_target).publish_state(id(knob_climate).target_temperature);
+              id(link_heat_on).publish_state(id(knob_climate).mode != climate::CLIMATE_MODE_OFF);
+              id(link_ack).publish_state(seq);
+              return true;
+          then:
+            - component.update: oq_link

@@ -4,8 +4,10 @@
 # connection alongside. Use instead of control_ha / control_qube_master.
 #
 # Sends the room temperature + humidity of the sensor board, and every confirmed knob
-# action as a command (target, heat on/off, sequence number). Shows what the bridge
-# reports: its target, heat on/off, heating, failsafe, outside / hot-water temperature.
+# action as a command (target, heat on/off, sequence number). A command is repeated
+# every ${link_retry_ms} ms until the bridge confirms its number (link_ack), for at most
+# ${link_confirm_ms} ms; after that it is dropped and the screen says "Niet ingesteld".
+# Use the same OpenQontrol version on both devices. Shows what the bridge reports: its target, heat on/off, heating, failsafe, outside / hot-water temperature.
 # Without packets from the bridge for ${link_timeout_s} s: "Bridge connected" goes off
 # and the outside / hot-water values fall back to HA.
 #
@@ -17,6 +19,12 @@ substitutions:
   link_bridge_name: openqontrol-bridge     # the bridge's ESPHome name
   link_addresses: 255.255.255.255           # or the bridge's fixed IP
   link_timeout_s: "120"
+  link_retry_ms: "400"                      # repeat an unconfirmed command this often
+  link_confirm_ms: "8000"                   # and give up after this long
+
+# Power saving makes the radio sleep between beacons, which delays or loses packets.
+wifi:
+  power_save_mode: none
 
 udp:
   addresses: ["${link_addresses}"]
@@ -37,12 +45,22 @@ packet_transport:
       - link_cmd_seq
     binary_sensors:
       - link_cmd_heat
+      - link_cmd_wait
 
 globals:
   - id: link_rx_at         # millis() of the last packet from the bridge
     type: uint32_t
     initial_value: "0"
   - id: link_seq
+    type: uint32_t
+    initial_value: "0"
+  - id: link_wait          # a command is waiting for the bridge's confirmation
+    type: bool
+    initial_value: "false"
+  - id: link_cmd_at        # millis() when that command was given
+    type: uint32_t
+    initial_value: "0"
+  - id: link_tx_at         # millis() when it was last sent
     type: uint32_t
     initial_value: "0"
 
@@ -64,22 +82,54 @@ script:
           id(link_cmd_heat).publish_state(heat_on);
           id(link_seq)++;
           id(link_cmd_seq).publish_state(id(link_seq));
-          ESP_LOGI("link", "command %u: target %.1f, %s", id(link_seq), target, heat_on ? "heat" : "off");
+          id(link_wait) = true;
+          id(link_cmd_wait).publish_state(true);
+          id(link_cmd_at) = id(link_tx_at) = millis();
+          ESP_LOGI("link", "command %u: target %.1f, %s", (unsigned) id(link_seq), target, heat_on ? "heat" : "off");
       - component.update: oq_link
   - id: apply_target
     then:
       - script.execute:
           id: send_cmd
           target: !lambda "return id(pending_target);"
-          heat_on: !lambda 'return !(id(ctl_mode).has_state() && id(ctl_mode).state == "off");'
+          # Heat on/off of a command still on its way, else what the bridge reports.
+          heat_on: !lambda |-
+            if (id(link_wait)) return id(link_cmd_heat).state;
+            return !(id(ctl_mode).has_state() && id(ctl_mode).state == "off");
+      # The screen waits as long as the command is repeated (plus the last answer).
+      - lambda: "id(sent_until) = millis() + ${link_confirm_ms} + 500;"
   - id: set_heating
     parameters:
       heat_on: bool
     then:
       - script.execute:
           id: send_cmd
-          target: !lambda "return id(ctl_target).has_state() ? id(ctl_target).state : id(pending_target);"
+          target: !lambda |-
+            if (id(link_wait)) return id(link_cmd_target).state;
+            return id(ctl_target).has_state() ? id(ctl_target).state : id(pending_target);
           heat_on: !lambda "return heat_on;"
+
+interval:
+  # Repeat a command until the bridge confirms it. The number stays the same, so the
+  # bridge applies it once however many copies arrive.
+  - interval: 100ms
+    then:
+      - if:
+          condition:
+            lambda: |-
+              if (!id(link_wait)) return false;
+              const uint32_t now = millis();
+              if (now - id(link_cmd_at) >= ${link_confirm_ms}UL) {
+                id(link_wait) = false;
+                id(link_cmd_wait).publish_state(false);   // the bridge must not apply it later on
+                ESP_LOGW("link", "command %u: not confirmed by the bridge", (unsigned) id(link_seq));
+                return false;
+              }
+              if (now - id(link_tx_at) < ${link_retry_ms}UL) return false;
+              id(link_tx_at) = now;
+              return true;
+          then:
+            - component.update: oq_link
 
 sensor:
   - platform: template
@@ -99,6 +149,17 @@ sensor:
     on_value:
       - lambda: "id(link_rx_at) = millis();"
       - component.update: round_display
+  - platform: packet_transport
+    id: link_rx_ack
+    provider: ${link_bridge_name}
+    remote_id: link_ack
+    internal: true
+    on_value:
+      - lambda: |-
+          if (!id(link_wait) || std::isnan(x) || x != (float) id(link_seq)) return;
+          id(link_wait) = false;
+          id(link_cmd_wait).publish_state(false);
+          ESP_LOGI("link", "command %u: confirmed after %u ms", (unsigned) id(link_seq), (unsigned) (millis() - id(link_cmd_at)));
   - platform: packet_transport
     id: link_rx_outside
     provider: ${link_bridge_name}
@@ -139,6 +200,9 @@ text_sensor:
 binary_sensor:
   - platform: template
     id: link_cmd_heat
+    internal: true
+  - platform: template
+    id: link_cmd_wait      # on while the command still has to be confirmed
     internal: true
   - platform: packet_transport
     id: link_rx_heat_on

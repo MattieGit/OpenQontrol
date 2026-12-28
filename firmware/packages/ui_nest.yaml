@@ -3,7 +3,8 @@
 # pending setpoint that a PRESS confirms (no press within 10 s = cancelled,
 # so a bump never changes the heating). Press without a pending change = menu.
 # After a confirm: "Versturen..." until the controller reports the new target back,
-# then "Ingesteld"; not back within 5 s (offline, HA refused the action) = "Niet ingesteld".
+# then "Ingesteld"; not back within 5 s, or 8.5 s with a bridge (offline, HA refused the
+# action) = "Niet ingesteld".
 # Touch: tap confirms a pending knob change (never sets a temperature by itself), taps
 # the menu / settings rows, swipes left/right between home, info and settings, swipe
 # down = home. The first touch of a dimmed screen only wakes it.
@@ -57,8 +58,8 @@ display:
       float target = id(ctl_target).has_state() ? id(ctl_target).state : NAN;
       // Show the knob value while it is pending, and right after sending it
       // until HA reports it back.
-      if (id(pending) || id(echo_wait))
-        target = id(pending_target);
+      if (id(pending)) target = id(pending_target);
+      else if (id(echo_wait)) target = id(sent_target);
       if (fault) target = ${failsafe_target};
       const int page = id(ui_page);
       const Color white(255, 255, 255);
@@ -494,6 +495,9 @@ globals:
   - id: last_input
     type: uint32_t
     initial_value: "0"
+  - id: sent_target      # last confirmed target; the knob may already be on a newer one
+    type: float
+    initial_value: "20.5"
   - id: sent_until       # confirmed target: deadline for the controller to report it back
     type: uint32_t
     initial_value: "0"
@@ -569,6 +573,7 @@ script:
             if (id(ctl_mode).has_state() && id(ctl_mode).state == "off") return;
             if (id(room_fault)) return;   // failsafe: fixed target, see the error on screen
             const float base = id(pending) ? id(pending_target)
+                             : id(echo_wait) ? id(sent_target)
                              : (id(ctl_target).has_state() ? id(ctl_target).state : NAN);
             if (std::isnan(base)) return;
             id(pending_target) = std::max(15.0f, std::min(25.0f, base + dir * 0.5f));
@@ -592,6 +597,7 @@ script:
             case 0:
               if (id(pending)) {
                 id(pending) = false;
+                id(sent_target) = id(pending_target);
                 id(sent_until) = millis() + ${echo_timeout_ms};
                 id(echo_wait) = true;
                 id(set_ok_until) = id(set_fail_until) = 0;
@@ -659,7 +665,7 @@ interval:
       - lambda: |-
           if (!id(echo_wait)) return;
           const uint32_t now = millis();
-          if (id(ctl_target).has_state() && fabsf(id(ctl_target).state - id(pending_target)) < 0.01f) {
+          if (id(ctl_target).has_state() && fabsf(id(ctl_target).state - id(sent_target)) < 0.01f) {
             id(echo_wait) = false;
             id(set_ok_until) = now + 3000;
             id(round_display).update();

@@ -27,7 +27,8 @@ substitutions:
   # The "name" of the bridge (section 1 of its file)
   link_bridge_name: openqontrol-bridge
   link_key: !secret openqontrol_link_key
-  # Only if your network filters broadcasts: the fixed IP address of the bridge
+  # Recommended: the fixed IP address of the bridge. Without it the devices broadcast,
+  # which Wi-Fi does not repeat when a packet gets lost. Set it on both devices.
   # link_addresses: 192.0.2.51
 
   # Heat pump values shown on the info page. The defaults are the entity IDs of the

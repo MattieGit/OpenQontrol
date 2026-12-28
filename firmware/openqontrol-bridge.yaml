@@ -28,7 +28,8 @@ substitutions:
   # The "name" of the display (section 1 of its file)
   link_display_name: openqontrol-display
   link_key: !secret openqontrol_link_key
-  # Only if your network filters broadcasts: the fixed IP address of the display
+  # Recommended: the fixed IP address of the display. Without it the devices broadcast,
+  # which Wi-Fi does not repeat when a packet gets lost. Set it on both devices.
   # link_addresses: 192.0.2.51
 
   # Heat pump values from HA (a fallback for the values read from the Qube). The defaults are the entity IDs of the
