@@ -64,8 +64,8 @@ source in HA without reflashing. It writes only while HA is connected and the
 value lies between −35 and +45 °C; otherwise the Qube keeps the last value. Check afterwards that the
 Qube's outside temperature (HA integration, or "Outside temperature" here with source Qube) follows.
 
-While the switch is on (and the knob controls the Qube in LinQ emulation), **"Outside temperature fault"**
-(problem) turns on when:
+While the switch is on (and the knob controls the Qube in LinQ emulation), **"Outside temperature status"**
+shows *Problem* when:
 
 - nothing could be written for 5 min (`outside_tx_fault_min`): HA offline, the source unavailable or
   implausible, or transmitting blocked by another controller on the bus;
@@ -86,7 +86,7 @@ link is back).
   to the knob's own requests don't count.
 - **Off (listen only) = dry run.**
 - **Room sensor failsafe:** a room reading outside 5-35 °C counts as invalid. After 2 min without a valid
-  reading, "Room sensor fault" turns on and the display shows **STORING / Sensorfout**:
+  reading, "Room sensor status" shows *Problem* and the display shows **STORING / Sensorfout**:
   1. While HA is connected, the knob regulates on the fallback room sensor (`failsafe_climate_entity`'s current
      temperature) at a fixed **20 °C** (`failsafe_target`).
   2. Otherwise the Qube heats on its **weather curve** while it is colder than 15 °C outside
@@ -94,6 +94,11 @@ link is back).
 
   Demand switches at most every 5 min; "off" on the thermostat is respected. The fault clears after 3 valid
   readings in a row.
+
+  With a separate display ([remote-setup.md](remote-setup.md)) this takes about **4 minutes** after the last packet:
+  the bridge first keeps using the last reading for 2 min (`link_timeout_s`), and then the 2 min above start.
+- **Home Assistant or Wi-Fi away:** the device keeps running. It never restarts because HA is away, and without Wi-Fi
+  only every 6 h, to recover a stuck radio (ESPHome's default is 15 min for both).
 - **Leaving Thermostat or switching protocol** sends "demand off" on the coil that is no longer written. If the
   knob loses power, the Qube keeps the last values: with demand on it keeps heating on its weather curve.
 - **Boot target:** a knob without a stored target starts at 20 °C (`default_target`), not at ESPHome's 15 °C
@@ -130,11 +135,11 @@ once, when both sensors have been stable for an hour.
 | Qube control status (diagnostic) | `LinQ: demand ON`, `dry run: would send demand off`, `blocked: other master on the bus`, `room sensor failed: …`, `conflict: …` |
 | Qube responding (diagnostic) | the Qube answered one of the knob's requests in the last 30 s (only with Qube control = Thermostat) |
 | Other controller on RS485 (diagnostic, problem) | another master was heard in the last 60 s: the knob does not transmit |
-| Room sensor fault (diagnostic, problem) | the failsafe is active |
+| Room sensor status (diagnostic, problem) | the failsafe is active |
 | Outside temperature / Hot water temperature | from the Qube over RS485, HA as the fallback |
 | Outside temperature source (config) / … used (diagnostic) | see above |
 | Send outside temperature to the Qube (config) | LinQ emulation: write f32 158 from `outside_tx_entity` |
-| Outside temperature fault / Outside temperature write status (diagnostic) | see above |
+| Outside temperature status / Outside temperature write status (diagnostic) | see above |
 | Warm water program, window start / end (config) | see Hot water |
 | Extra warm water (button), Hot water request (event) | see Hot water |
 | CO2 calibration (diagnostic) | result of the last calibration (with the STCC4) |

@@ -25,14 +25,14 @@ substitutions:
   friendly_name: OpenQontrol Remote
 
   # The thermostat in HA that the knob operates
-  climate_entity: climate.qube_thermostat
+  climate_entity: climate.qube_1_thermostat
 
   # Heat pump values shown on the info page. The defaults are the entity IDs of the
   # Qube integration; check yours in HA (Developer tools > States).
-  outside_temp_entity: sensor.qube_temp_outside
-  supply_temp_entity: sensor.qube_temp_supply
-  hp_status_entity: sensor.qube_status_heatpump
-  dhw_temp_entity: sensor.qube_temp_dhw
+  outside_temp_entity: sensor.qube_1_temp_outside
+  supply_temp_entity: sensor.qube_1_temp_supply
+  hp_status_entity: sensor.qube_1_status_heatpump
+  dhw_temp_entity: sensor.qube_1_temp_dhw
 
   # --- Calibration and screen ---
   # Added to the measured room temperature (°C). Compare with a good thermometer next to

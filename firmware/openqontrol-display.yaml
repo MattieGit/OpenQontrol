@@ -1,5 +1,5 @@
 # ============================================================================
-# OpenQontrol display (remote setup, room side) - DRAFT, untested on hardware
+# OpenQontrol display (remote setup, room side) - DRAFT
 # ============================================================================
 # MaTouch display + sensor board, without the backpack, e.g. in the desk stand. It
 # operates the bridge next to the Qube over a direct Wi-Fi link; HA is optional.
@@ -27,16 +27,17 @@ substitutions:
   # The "name" of the bridge (section 1 of its file)
   link_bridge_name: openqontrol-bridge
   link_key: !secret openqontrol_link_key
-  # Recommended: the fixed IP address of the bridge. Without it the devices broadcast,
-  # which Wi-Fi does not repeat when a packet gets lost. Set it on both devices.
+  # Optional: the address of the bridge, set on both devices. Only with a DHCP reservation in your
+  # router: the link breaks when the address changes. Without it the devices find each other
+  # by broadcast, which Wi-Fi itself does not repeat when a packet gets lost.
   # link_addresses: 192.0.2.51
 
   # Heat pump values shown on the info page. The defaults are the entity IDs of the
   # Qube integration; check yours in HA (Developer tools > States).
-  outside_temp_entity: sensor.qube_temp_outside
-  supply_temp_entity: sensor.qube_temp_supply
-  hp_status_entity: sensor.qube_status_heatpump
-  dhw_temp_entity: sensor.qube_temp_dhw
+  outside_temp_entity: sensor.qube_1_temp_outside
+  supply_temp_entity: sensor.qube_1_temp_supply
+  hp_status_entity: sensor.qube_1_status_heatpump
+  dhw_temp_entity: sensor.qube_1_temp_dhw
 
   # --- Calibration and screen ---
   # Added to the measured room temperature (°C). Compare with a good thermometer next to

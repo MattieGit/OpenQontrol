@@ -14,7 +14,8 @@
 # The thermostat itself (knob_climate, control_qube_master) runs on the BRIDGE, so the
 # Qube keeps being controlled when the display or HA is away. The room readings count
 # as missing after ${link_timeout_s} s without a packet; control_qube_master's
-# room-sensor failsafe then takes over (HA fallback sensor, else the weather curve).
+# room-sensor failsafe takes over 2 min after that (HA fallback sensor, else the weather
+# curve), so about 4 min after the last packet.
 #
 # Needs: headless, ha_info, control_qube_master. Replaces sensor_sht45 (it provides
 # room_temp, room_humidity, room_valid_at and room_streak).
@@ -228,3 +229,13 @@ interval:
               return true;
           then:
             - component.update: oq_link
+  # Display lost / back: for the log.
+  - interval: 1s
+    then:
+      - lambda: |-
+          static bool was_lost = false;
+          const bool lost = millis() - id(link_temp_at) >= ${link_timeout_s} * 1000UL;
+          if (lost == was_lost) return;
+          was_lost = lost;
+          if (lost) ESP_LOGW("link", "display lost: no room temperature for ${link_timeout_s} s");
+          else ESP_LOGI("link", "display is back");

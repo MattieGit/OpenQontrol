@@ -9,6 +9,9 @@
 # Ports (PicoBlade 1.25 mm 4p, read with the label upright):
 #   J1 I2C : GND, 3V3, SDA, SCL     J2 UART: TX, RX, 3V3, GND
 
+packages:
+  common_network: !include common_network.yaml
+
 substitutions:
   wifi_output_power: 8.5dB   # default 20 dB gave TX retries/handshake timeouts on the PCB antenna
   # Image rotation in 90° steps (0/90/180/270, clockwise); touch follows the display.

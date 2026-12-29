@@ -33,7 +33,7 @@
 #                    (${outside_min}..${outside_max} °C); otherwise the Qube keeps the
 #                    last value. Use a real outdoor sensor here, NOT the Qube's own
 #                    outside temperature entity (that would write the value back).
-#                    "Outside temperature fault" (problem) while it is on: nothing
+#                    "Outside temperature status" = Problem while it is on: nothing
 #                    written for ${outside_tx_fault_min} min (HA offline, source unavailable
 #                    or implausible), the Qube's read-back differs from what was
 #                    written by more than 1.5 K for ${outside_tx_fault_min} min (the Qube
@@ -50,7 +50,7 @@
 # temperature" / "Hot water temperature" (ha_info), with HA as the fallback.
 #
 # Room sensor failsafe: no plausible room reading (${room_min}-${room_max} °C,
-# sensor_sht45) for 2 min -> "Sensorfout" on the display, "Room sensor fault" on,
+# sensor_sht45) for 2 min -> "Sensorfout" on the display, "Room sensor status" = Problem,
 # and the knob regulates on ${failsafe_climate_entity}'s current temperature at a
 # fixed ${failsafe_target} °C (only while HA is connected), or else heats on the
 # Qube's weather curve while it is below ${failsafe_outside_on} °C outside (or the
@@ -478,11 +478,11 @@ binary_sensor:
       // Only meaningful while writing: a reply to our own request in the last 30 s.
       return id(bus_last_reply) != 0 && millis() - id(bus_last_reply) < 30000;
   - platform: template
-    name: "Outside temperature fault"
+    name: "Outside temperature status"
     device_class: problem
     lambda: "return id(out_fault);"
   - platform: template
-    name: "Room sensor fault"
+    name: "Room sensor status"
     device_class: problem
     entity_category: diagnostic
     lambda: "return id(room_fault);"

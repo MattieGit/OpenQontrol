@@ -29,17 +29,17 @@ substitutions:
 
   # Heat pump values shown on the info page. The defaults are the entity IDs of the
   # Qube integration; check yours in HA (Developer tools > States).
-  outside_temp_entity: sensor.qube_temp_outside
-  supply_temp_entity: sensor.qube_temp_supply
-  hp_status_entity: sensor.qube_status_heatpump
-  dhw_temp_entity: sensor.qube_temp_dhw
+  outside_temp_entity: sensor.qube_1_temp_outside
+  supply_temp_entity: sensor.qube_1_temp_supply
+  hp_status_entity: sensor.qube_1_status_heatpump
+  dhw_temp_entity: sensor.qube_1_temp_dhw
 
   # --- Backup room temperature (control_qube_master) ---
   # A climate entity in the same room. Its temperature is used when the room sensor fails.
-  failsafe_climate_entity: climate.qube_thermostat
+  failsafe_climate_entity: climate.qube_1_thermostat
   # Your existing HA thermostat for the Qube, if any (only used to warn when two
   # thermostats are active at the same time).
-  climate_entity: climate.qube_thermostat
+  climate_entity: climate.qube_1_thermostat
 
   # --- Outside temperature sent to the Qube (control_qube_master, optional) ---
   # Only needed when the Qube has no outdoor sensor of its own on XP1-7/10 and took it

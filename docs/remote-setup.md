@@ -1,4 +1,7 @@
-# Remote setup: display in the living room, bridge at the Qube (DRAFT, untested)
+# Remote setup: display in the living room, bridge at the Qube (DRAFT)
+
+The link between the two devices has been tested on hardware with fixed IP addresses. Still to be tested: the link with
+broadcast (the default), and controlling a real Qube through the bridge.
 
 For homes where the wall box with the LinQ cable is not where the thermostat should be.
 
@@ -42,17 +45,33 @@ in Home Assistant. Changing the key later means reflashing both.
   at most 8 s; without a confirmation the screen says "Niet ingesteld" and the command is dropped.
   Both devices log this under `link` ("confirmed after ... ms").
 - Bridge → display: confirmed command number, target, heat on/off, heating, failsafe, outside and hot-water temperature.
-- No room reading for 120 s: the bridge's room-sensor failsafe takes over (HA fallback
-  sensor, else the weather curve). "Display connected" / "Bridge connected" show the link in HA.
+- Nothing heard for 120 s (`link_timeout_s`): "Display connected" / "Bridge connected" go off in HA, both devices log
+  it under `link`, and the display shows "Bridge onbereikbaar". 2 min later, so about 4 min after the last packet, the
+  bridge's room-sensor failsafe takes over (HA fallback sensor, else the weather curve). A house cools slowly, so
+  this delay does no harm, and a short interruption does not trigger the failsafe.
 - Default addressing is broadcast (255.255.255.255) on the local network, so both must be on
-  the same subnet/VLAN. Better: give both devices a fixed IP and set `link_addresses` on each to
-  the address of the OTHER one. Wi-Fi repeats a lost packet to one address, but not a broadcast.
+  the same subnet/VLAN. Nothing has to be set, and a new router or other IP addresses make no difference.
+- Optional: set `link_addresses` on each device to the address of the OTHER one. Wi-Fi repeats a lost packet to one
+  address, but not a broadcast. Only do this with DHCP reservations in your router, because the link breaks when an
+  address changes. Reserve them in the router rather than with `manual_ip`, which also stops working on another subnet.
+- The link does not work through client isolation (often on for guest networks), between VLANs, or, with broadcast,
+  when the access points filter broadcast traffic.
 - Both packages turn Wi-Fi power saving off, which otherwise delays or loses packets.
 - Use the same OpenQontrol version on both devices and update them together.
 
 Why not ESP-NOW: it uses the Wi-Fi radio's current channel, so both devices must stay on
 the same channel as their access points. With several access points on different channels
 (common), the link would break when one device roams.
+
+## Replacing a device
+
+Give the new board the same YAML file (same `name` and `link_key`), install it, and then **restart the other device**
+("Restart" on its device page in HA, *Herstarten* in the display's settings, or power). The same applies after erasing
+a board's flash.
+
+Why: every packet carries a counter that only goes up, so that recorded packets cannot be replayed. A new or erased
+board starts counting from the beginning, and the other device refuses that as old (`Rolling code for … is old` in its
+log) until it restarts. This is not done automatically, because that would also let recorded packets in.
 
 ## Wiring the XIAO
 

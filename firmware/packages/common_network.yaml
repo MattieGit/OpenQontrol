@@ -1,0 +1,43 @@
+# Network behaviour shared by both boards; the board packages include it, so it does not
+# have to be listed in the starter file. Everything here can be overridden there.
+#
+# - No restart when Home Assistant is away. ESPHome's default restarts the device after
+#   15 minutes without an API client, but OpenQontrol has to work without HA.
+# - Without Wi-Fi, restart only every 6 h (default 15 min): enough to recover a stuck radio.
+#   After each restart a bridge has no room temperature, and so asks for no heat, until the
+#   display is heard or the failsafe takes over (2 min).
+# - Look for a better access point while the signal stays weak. ESPHome itself stops
+#   looking after three checks (about 15 min after connecting).
+
+substitutions:
+  wifi_roam_below: "-75"   # dBm
+
+api:
+  reboot_timeout: 0s
+
+wifi:
+  reboot_timeout: 6h
+
+button:
+  - platform: restart
+    name: "Restart"
+    entity_category: diagnostic
+
+interval:
+  # Weak at three checks in a row (10-15 min): scan, and again every 30 min while it stays
+  # weak. With a good signal nothing is scanned.
+  - interval: 5min
+    then:
+      - if:
+          condition:
+            lambda: |-
+              static int weak = 0;
+              auto *w = wifi::global_wifi_component;
+              if (!w->is_connected() || w->wifi_rssi() >= ${wifi_roam_below}) { weak = 0; return false; }
+              weak = (weak + 1) % 6;
+              return weak == 3;
+          then:
+            - logger.log:
+                level: INFO
+                format: "weak Wi-Fi signal: looking for a better access point"
+            - wifi.roam:

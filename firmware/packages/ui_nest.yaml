@@ -9,7 +9,7 @@
 # the menu / settings rows, swipes left/right between home, info and settings, swipe
 # down = home. The first touch of a dimmed screen only wakes it.
 # Menu: heating on/off, "Extra warm water" (ha_info), Info, Settings, back. Settings:
-# Wi-Fi, IP, HA connection, sensor offset, ESPHome version; brightness (100/70/40 %),
+# Wi-Fi, IP, HA connection, bridge connection (link_display), sensor offset, ESPHome version; brightness (100/70/40 %),
 # restart (press twice within 5 s: "Druk nogmaals" first, so a bump never reboots). Info page (Nest
 # style): heat pump status as a coloured line at the top, then a grid of tiles (large
 # value, small grey label): room, humidity, CO2 (with sensor_stcc4), outside, supply,
@@ -21,6 +21,9 @@
 # target; the knob then does not change the target. An outside-temperature write fault
 # (control_qube_master, optional) shows "Buitentemp. fout" in amber on the home screen and
 # an amber BUITEN tile; the room-sensor failsafe text takes precedence.
+# No packets from the bridge (link_display): "Bridge onbereikbaar" in amber on the home screen.
+# The heating colour goes off once the room is more than heat_overrun above the target, although the
+# thermostat may keep the Qube heating for the rest of its minimum run time.
 # Needs: board_matouch_rotary_21, sensor_sht45, ha_info and ONE control package
 # (control_ha or control_qube_master): both provide ctl_target, ctl_mode,
 # ctl_action and the scripts apply_target / set_heating.
@@ -28,6 +31,7 @@
 
 substitutions:
   failsafe_target: "20.0"   # shown during a room-sensor fault (control_qube_master)
+  heat_overrun: "0.3"       # as in control_qube_master: normal heating stops this far above the target
   # Row geometry, shared by drawing and touch hit-testing
   menu_y0: "142"
   menu_pitch: "56"
@@ -51,11 +55,15 @@ display:
       const bool online = api::global_api_server != nullptr && api::global_api_server->is_connected();
       const bool off = id(ctl_mode).has_state() && id(ctl_mode).state == "off";
       const bool fault = id(room_fault);
-      const bool heating = !off && (fault ? id(fs_demand)
-                                         : id(ctl_action).has_state() && id(ctl_action).state == "heating");
       const bool have_out = !std::isnan(id(outside_temp).state);
       const float room = id(room_temp).has_state() ? id(room_temp).state : NAN;
       float target = id(ctl_target).has_state() ? id(ctl_target).state : NAN;
+      // Above the confirmed target (plus the normal overrun) only the minimum run time still
+      // keeps the thermostat heating: don't show that as heating. (NAN compares as false.)
+      const bool warm = room > (id(echo_wait) ? id(sent_target) : target) + ${heat_overrun} + 0.01f;
+      const bool heating = !off && !id(bridge_lost)
+          && (fault ? id(fs_demand)
+                    : !warm && id(ctl_action).has_state() && id(ctl_action).state == "heating");
       // Show the knob value while it is pending, and right after sending it
       // until HA reports it back.
       if (id(pending)) target = id(pending_target);
@@ -169,6 +177,9 @@ display:
         } else if (id(pending) || id(echo_wait) || now < id(set_ok_until) || now < id(set_fail_until)
                    || now < id(cancelled_until)) {
           // feedback drawn above
+        } else if (id(bridge_lost)) {
+          // Target and heating are only known from the bridge.
+          it.print(cx, 338, id(font_label), Color(255, 176, 0), TextAlign::CENTER, "Bridge onbereikbaar");
         } else if (id(out_fault)) {
           // The Qube's weather curve sits at an old outside value: show it, it matters.
           it.print(cx, 338, id(font_label), Color(255, 176, 0), TextAlign::CENTER, "Buitentemp. fout");
@@ -275,18 +286,23 @@ display:
           it.print(cx - 10, y, id(font_label), grey, TextAlign::CENTER_RIGHT, label);
           it.print(cx + 10, y, id(font_label), vc, TextAlign::CENTER_LEFT, value);
         };
-        int y = 136;
+        const int step = id(bridge_used) ? 26 : 30;   // one row more with a bridge
+        int y = id(bridge_used) ? 130 : 136;
         const float rssi = wifi::global_wifi_component->wifi_rssi();
         snprintf(v, sizeof(v), "%.0f dBm", rssi);
-        row(y, "Wi-Fi", v, rssi < -75 ? Color(255, 176, 0) : white); y += 30;
+        row(y, "Wi-Fi", v, rssi < -75 ? Color(255, 176, 0) : white); y += step;
         const auto ips = wifi::global_wifi_component->wifi_sta_ip_addresses();
         ips[0].str_to(v);   // v is >= network::IP_ADDRESS_BUFFER_SIZE
-        row(y, "IP", v, white); y += 30;
-        row(y, "Home Assistant", online ? "verbonden" : "geen verbinding", online ? white : Color(255, 176, 0)); y += 30;
+        row(y, "IP", v, white); y += step;
+        row(y, "Home Assistant", online ? "verbonden" : "geen verbinding", online ? white : Color(255, 176, 0)); y += step;
+        if (id(bridge_used)) {
+          row(y, "Bridge", id(bridge_lost) ? "geen verbinding" : "verbonden", id(bridge_lost) ? Color(255, 176, 0) : white);
+          y += step;
+        }
         snprintf(v, sizeof(v), "%.1f", (float) ${temp_offset});
         for (char *q = v; *q; q++) if (*q == '.') *q = ',';
         strncat(v, "°", sizeof(v) - strlen(v) - 1);
-        row(y, "Sensor-offset", v, white); y += 30;
+        row(y, "Sensor-offset", v, white); y += step;
         row(y, "ESPHome", ESPHOME_VERSION, white);
         const bool armed = millis() < id(restart_armed_until);
         const char *items[3] = {nullptr, armed ? "Druk nogmaals" : "Herstarten", "Terug"};
@@ -528,6 +544,13 @@ globals:
     initial_value: "0"
   # Outside-temperature write fault (control_qube_master, optional write to the Qube).
   - id: out_fault
+    type: bool
+    initial_value: "false"
+  # Connection with the bridge; only link_display sets these.
+  - id: bridge_used
+    type: bool
+    initial_value: "false"
+  - id: bridge_lost        # nothing heard from the bridge for link_timeout_s
     type: bool
     initial_value: "false"
   - id: dimmed

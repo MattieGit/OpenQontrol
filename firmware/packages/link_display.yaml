@@ -8,8 +8,8 @@
 # every ${link_retry_ms} ms until the bridge confirms its number (link_ack), for at most
 # ${link_confirm_ms} ms; after that it is dropped and the screen says "Niet ingesteld".
 # Use the same OpenQontrol version on both devices. Shows what the bridge reports: its target, heat on/off, heating, failsafe, outside / hot-water temperature.
-# Without packets from the bridge for ${link_timeout_s} s: "Bridge connected" goes off
-# and the outside / hot-water values fall back to HA.
+# Without packets from the bridge for ${link_timeout_s} s: "Bridge connected" goes off,
+# the outside / hot-water values fall back to HA, and the screen says "Bridge onbereikbaar".
 #
 # Needs: sensor_sht45 (room_temp, room_humidity), ha_info, ui_nest.
 # Needs the substitution link_key (the same random string on both devices); the starter
@@ -69,6 +69,7 @@ esphome:
     - priority: 600
       then:
         - lambda: "id(link_seq) = esp_random() % 100000;"   # never reuse the numbers of a previous boot
+        - lambda: "id(bridge_used) = true;"
 
 script:
   # The UI's control interface (same ids as control_ha / control_qube_master).
@@ -130,6 +131,16 @@ interval:
               return true;
           then:
             - component.update: oq_link
+  # Bridge lost / back: for the screen and the log.
+  - interval: 1s
+    then:
+      - lambda: |-
+          const bool lost = millis() - id(link_rx_at) >= ${link_timeout_s} * 1000UL;
+          if (lost == id(bridge_lost)) return;
+          id(bridge_lost) = lost;
+          if (lost) ESP_LOGW("link", "bridge lost: no packets for ${link_timeout_s} s");
+          else ESP_LOGI("link", "bridge is back");
+          id(round_display).update();
 
 sensor:
   - platform: template

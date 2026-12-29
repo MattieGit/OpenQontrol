@@ -16,6 +16,9 @@
 #   Power: 5 V from the backpack's J2 into the XIAO's 5V pin (or its USB-C).
 # Logs go over the native USB port, never over GPIO43/44 (the RS485 UART).
 
+packages:
+  common_network: !include common_network.yaml
+
 substitutions:
   wifi_output_power: 8.5dB
 

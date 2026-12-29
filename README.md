@@ -109,7 +109,7 @@ Plan an afternoon for the build and the desk test, and keep the LinQ: you can go
       that value: without the LinQ it stays frozen at the last one. Check the Qube's outside temperature in
       HA against a real one. If it does not follow, switch **"Send outside temperature to the Qube"** on
       (source `outside_tx_entity`, step 3) and check that the Qube's value follows within a minute. With an
-      outdoor sensor of its own, leave it off. "Outside temperature fault" and "Buitentemp. fout" on the
+      outdoor sensor of its own, leave it off. "Outside temperature status" and "Buitentemp. fout" on the
       display warn when the value cannot be kept up to date
       ([master-mode.md](docs/master-mode.md#sending-the-outside-temperature-to-the-qube)).
    5. Within a few seconds: status `LinQ: demand …`, "Qube responding" on, "RS485 Modbus exceptions" 0. Raise
@@ -126,7 +126,7 @@ the LinQ), and disable "LinQ room" on the Qube if the LinQ is not back.
 Please report problems and observations as a GitHub issue (or to the maintainer directly), with:
 - what you did and what you expected;
 - the ESPHome log around the moment (`esphome logs <your yaml>`), and the states of "Qube control status",
-  "Qube responding", "Other controller on RS485" and "Room sensor fault";
+  "Qube responding", "Other controller on RS485" and "Room sensor status";
 - photos when it is about fit, the adapter ring or the wiring.
 
 Useful to hear about even when all is well: your wall box type, the `temp_offset` you ended up with, and how the
@@ -157,6 +157,14 @@ packages:
   sensor: !include packages/sensor_sht45.yaml
   # ... one line per package that your starter file uses
 ```
+
+**Coming from v0.5 or older.**
+- "Room sensor fault" and "Outside temperature fault" are now called "Room sensor status" and "Outside temperature
+  status". HA sees them as new entities: change automations that use the old ones, and delete the old entities.
+- Both boards now have a "Restart" button. Remove your own if you had added one with that name.
+- The starter files now use `qube_1_…` as the example entity IDs, the Qube integration's default. Keep the IDs in your
+  own file if they work.
+- With a bridge: update the bridge and the display together.
 
 **Coming from v0.3 or older.** The packages no longer contain the Wi-Fi, API and OTA settings, because ESPHome doesn't
 allow `!secret` in packages from GitHub. Copy section 3 (*Network*) of the starter file into your own file, and for the

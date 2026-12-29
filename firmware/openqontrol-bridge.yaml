@@ -1,5 +1,5 @@
 # ============================================================================
-# OpenQontrol bridge (remote setup, Qube side) - DRAFT, untested on hardware
+# OpenQontrol bridge (remote setup, Qube side) - DRAFT
 # ============================================================================
 # Seeed XIAO ESP32-S3 + backpack PCB, no display, in the box next to the Qube. It is the
 # thermostat and drives the Qube over RS485, with the room temperature from the display
@@ -28,23 +28,24 @@ substitutions:
   # The "name" of the display (section 1 of its file)
   link_display_name: openqontrol-display
   link_key: !secret openqontrol_link_key
-  # Recommended: the fixed IP address of the display. Without it the devices broadcast,
-  # which Wi-Fi does not repeat when a packet gets lost. Set it on both devices.
+  # Optional: the address of the display, set on both devices. Only with a DHCP reservation in your
+  # router: the link breaks when the address changes. Without it the devices find each other
+  # by broadcast, which Wi-Fi itself does not repeat when a packet gets lost.
   # link_addresses: 192.0.2.51
 
   # Heat pump values from HA (a fallback for the values read from the Qube). The defaults are the entity IDs of the
   # Qube integration; check yours in HA (Developer tools > States).
-  outside_temp_entity: sensor.qube_temp_outside
-  supply_temp_entity: sensor.qube_temp_supply
-  hp_status_entity: sensor.qube_status_heatpump
-  dhw_temp_entity: sensor.qube_temp_dhw
+  outside_temp_entity: sensor.qube_1_temp_outside
+  supply_temp_entity: sensor.qube_1_temp_supply
+  hp_status_entity: sensor.qube_1_status_heatpump
+  dhw_temp_entity: sensor.qube_1_temp_dhw
 
   # --- Backup room temperature (control_qube_master) ---
   # A climate entity in the same room. Its temperature is used when the room sensor fails.
-  failsafe_climate_entity: climate.qube_thermostat
+  failsafe_climate_entity: climate.qube_1_thermostat
   # Your existing HA thermostat for the Qube, if any (only used to warn when two
   # thermostats are active at the same time).
-  climate_entity: climate.qube_thermostat
+  climate_entity: climate.qube_1_thermostat
 
   # --- Outside temperature sent to the Qube (control_qube_master, optional) ---
   # Only needed when the Qube has no outdoor sensor of its own on XP1-7/10 and took it

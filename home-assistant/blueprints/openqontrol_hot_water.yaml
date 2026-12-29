@@ -16,13 +16,13 @@ blueprint:
           integration: esphome
     forced_switch:
       name: Forced DHW switch (Qube integration)
-      description: e.g. switch.qube_tapw_timeprogram_bms_forced
+      description: e.g. switch.qube_1_tapw_timeprogram_bms_forced
       selector:
         entity:
           domain: switch
     status_sensor:
       name: Heat pump status sensor
-      description: e.g. sensor.qube_status_heatpump (states heating_dhw / compressor_startup)
+      description: e.g. sensor.qube_1_status_heatpump (states heating_dhw / compressor_startup)
       selector:
         entity:
           domain: sensor
